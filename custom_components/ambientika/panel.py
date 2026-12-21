@@ -161,6 +161,7 @@ def _hub_info(hass: HomeAssistant) -> list[dict[str, Any]]:
                 "entry_id": hub.config_entry.entry_id,
                 "title": hub.config_entry.title,
                 "last_update_success": hub.last_update_success,
+                "alerts": hub.alerts.active,
                 "last_update": last.isoformat() if last else None,
                 "update_interval": (
                     hub.update_interval.total_seconds() if hub.update_interval else None

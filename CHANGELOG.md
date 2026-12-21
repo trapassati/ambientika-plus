@@ -4,6 +4,11 @@ Each `## X.Y.Z` section becomes the notes of a GitHub release: when the version
 at the top changes on `main`, the release workflow publishes it. Keep it equal
 to `version` in `custom_components/ambientika/manifest.json`.
 
+## 1.5.0
+
+- **Schedules** in the panel: change mode, fan speed and humidity target at set times and days, for one or more devices. They are saved as normal Home Assistant automations, so they also show up under Settings > Automations. See the [README](https://github.com/trapassati/ambientika-plus#schedule).
+- **Alerts** in Settings > Repairs and in the panel when a filter needs cleaning (with a button to reset it), a device has been offline for 30 minutes or the cloud has not answered for 15 minutes. Each alert also fires an `ambientika_alert` event for push notifications. See the [README](https://github.com/trapassati/ambientika-plus#alerts).
+
 ## 1.4.0
 
 - **Dashboard card** `custom:ambientika-card`: the device card of the panel for any dashboard, with a visual editor (device, name, controls on or off). It loads automatically, no resource to add. See the [README](https://github.com/trapassati/ambientika-plus#dashboard-card).

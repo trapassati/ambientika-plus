@@ -392,7 +392,7 @@ function Segmented({
   );
 }
 
-function ConfirmDialog({
+export function ConfirmDialog({
   text,
   cancel,
   confirm,

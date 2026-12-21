@@ -9,6 +9,7 @@
     "frontend",
     "http",
     "panel_custom",
+    "repairs",
     "websocket_api"
   ],
   "documentation": "https://github.com/trapassati/ambientika-plus/blob/main/README.md",
@@ -18,5 +19,5 @@
     "ambientika_py==0.0.5",
     "returns==0.23.0"
   ],
-  "version": "1.4.0"
+  "version": "1.5.0"
 }

@@ -25,6 +25,8 @@
 ## Highlights
 
 - **A panel in the sidebar** for every user: all devices at a glance, controls, history and diagnostics.
+- **Schedules**: change mode, fan speed and humidity at set times and days, from the panel.
+- **Alerts** when a filter needs cleaning, a device goes offline or the cloud stops answering.
 - **A dashboard card** for each device, with the same look, to put in the view of each room.
 - **Ready for Home Assistant 2027**: no deprecated climate or config flow APIs.
 - **One request per device** every 5 minutes, shared by all its entities, instead of one per entity.
@@ -55,6 +57,16 @@ Temperature and humidity for the last 24 hours, 7 days or 30 days, with the air 
   <img src="docs/images/history.png" alt="Seven days of temperature and humidity for one device">
 </p>
 
+### Schedule
+
+Change the mode at set times: pick the time, the mode (or off), optionally the fan speed and humidity target, the days of the week and the devices. Each schedule can be paused with its switch.
+
+Schedules are ordinary Home Assistant automations (ids starting with `ambientika_`), so they keep working without the panel, survive restarts and backups, and you can also see or extend them under **Settings > Automations & scenes**. Only administrators can create or change them.
+
+<p align="center">
+  <img src="docs/images/schedule.png" alt="The schedule tab with the editor open and a list of schedules">
+</p>
+
 ### Diagnostics
 
 When the last poll happened and whether it worked, plus for each device its serial number, master/slave role and zone, last mode, last status and any cloud error. Each row links to the device page.
@@ -62,6 +74,35 @@ When the last poll happened and whether it worked, plus for each device its seri
 <p align="center">
   <img src="docs/images/diagnostics.png" alt="Diagnostics with the account polling state and one row per device">
 </p>
+
+## Alerts
+
+The integration raises a repair in **Settings > Repairs** (with a badge on Settings) and shows a banner at the top of the panel when:
+
+- **a filter needs cleaning**: the repair has a button to reset the filter counter once you have cleaned it;
+- **a device is offline**: it has not reported to the cloud for more than 30 minutes;
+- **the Ambientika cloud is not responding**: no device could be read for more than 15 minutes.
+
+Each alert goes away by itself when the problem is gone.
+
+<p align="center">
+  <img src="docs/images/repairs.png" alt="The filter alert in Settings > Repairs, with the button to reset the filter">
+</p>
+
+Every alert that starts or ends also fires an `ambientika_alert` event (`type`: `filter`, `offline` or `cloud`; `device`; `active`: true or false), so you can get a push notification on your phone:
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: ambientika_alert
+    event_data:
+      active: true
+actions:
+  - action: notify.mobile_app_my_phone
+    data:
+      title: Ambientika
+      message: "{{ trigger.event.data.type }} {{ trigger.event.data.device or '' }}"
+```
 
 ## Dashboard card
 

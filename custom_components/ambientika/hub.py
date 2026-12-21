@@ -17,7 +17,7 @@ from returns.result import Failure, Success
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
@@ -28,6 +28,7 @@ from .api import (
     AmbientikaApiClientAuthenticationError,
     AmbientikaApiClientError,
 )
+from .alerts import AlertManager
 from .const import DOMAIN, LOGGER
 
 
@@ -72,6 +73,8 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
             name=DOMAIN,
             update_interval=timedelta(minutes=5),
         )
+        entry_id = self.config_entry.entry_id if self.config_entry else ""
+        self.alerts = AlertManager(hass, entry_id)
 
     async def login(self) -> None:
         """Async loading of the devices."""
@@ -136,6 +139,7 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
                     )
 
         self.last_poll = dt_util.utcnow()
+        self.alerts.async_update(self.devices, statuses, self._device_errors)
         return statuses
 
     @callback
@@ -151,6 +155,33 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
             return
         data[serial_number] = {**status, **changes}
         self.async_set_updated_data(data)
+
+    async def async_reset_filter(self, serial_number: str) -> None:
+        """Tell the cloud the filter was cleaned, and update the status."""
+        device = next(
+            (d for d in self.devices if d.serial_number == serial_number), None
+        )
+        if device is None:
+            raise HomeAssistantError(f"Unknown Ambientika device {serial_number}")
+
+        # ambientika_py has no method for this, so call the API directly.
+        response = await device.api.get(
+            "device/reset-filter", {"deviceSerialNumber": serial_number}
+        )
+        match response:
+            case Success(data):
+                LOGGER.debug("Filter reset for %s: %s", serial_number, data)
+            case _:
+                LOGGER.error(
+                    "Filter reset for %s failed: %s",
+                    self._masked_serial(serial_number),
+                    response,
+                )
+                raise HomeAssistantError(
+                    f"Ambientika did not accept the filter reset for {device.name}"
+                )
+        self.async_update_device_status(serial_number, filters_status="Good")
+        self.alerts.async_filter_reset(device)
 
     def device_error(self, serial_number: str) -> str | None:
         """Return the current error state of a device, if any."""

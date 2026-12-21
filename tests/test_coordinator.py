@@ -52,6 +52,7 @@ def _hub(*devices: SimpleNamespace) -> AmbientikaHub:
     hub._device_errors = {}
     hub.last_seen = {}
     hub.last_poll = None
+    hub.alerts = MagicMock()
     return hub
 
 

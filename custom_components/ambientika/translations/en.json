@@ -59,5 +59,30 @@
         "name": "Humidity"
       }
     }
+  },
+  "issues": {
+    "filter_alert": {
+      "title": "{device}: clean the filter",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Filter of {device}",
+            "description": "Ambientika reports that the filter of {device} needs cleaning. Clean or replace it, then press Submit to reset the filter counter."
+          }
+        },
+        "abort": {
+          "not_loaded": "The Ambientika integration is not loaded.",
+          "reset_failed": "Ambientika did not accept the filter reset. Try again later."
+        }
+      }
+    },
+    "offline_alert": {
+      "title": "{device} is offline",
+      "description": "{device} has not sent its status to the Ambientika cloud for over 30 minutes. Check that it is powered and connected to Wi-Fi. This message goes away when it reports again."
+    },
+    "cloud_alert": {
+      "title": "Ambientika cloud not responding",
+      "description": "The Ambientika cloud has not answered for {minutes} minutes, so no device can be read or controlled. This message goes away when the cloud answers again."
+    }
   }
 }
