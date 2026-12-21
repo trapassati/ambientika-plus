@@ -11,7 +11,6 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any
 
-from ambientika_py import Device, DeviceStatus
 from returns.result import Failure, Success
 
 from homeassistant.config_entries import ConfigEntry
@@ -19,6 +18,7 @@ from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
@@ -28,6 +28,7 @@ from .api import (
     AmbientikaApiClientAuthenticationError,
     AmbientikaApiClientError,
 )
+from .client import AuthenticationError, Device, DeviceStatus
 from .alerts import AlertManager
 from .const import DOMAIN, LOGGER
 
@@ -54,8 +55,9 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
 
     config_entry: ConfigEntry
 
-    def __init__(self, hass: HomeAssistant, config: Mapping[str, Any]) -> None:
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         """Initialize the hub to manage all devices and the API facade."""
+        config: Mapping[str, Any] = entry.data
         self._hass_config = hass
         self._hass = hass
         self._credentials = {
@@ -70,43 +72,47 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
         super().__init__(
             hass=hass,
             logger=LOGGER,
+            config_entry=entry,
             name=DOMAIN,
             update_interval=timedelta(minutes=5),
         )
         entry_id = self.config_entry.entry_id if self.config_entry else ""
         self.alerts = AlertManager(hass, entry_id)
+        # When each filter was last cleaned. The cloud does not say, so it is
+        # recorded here: on a reset from Home Assistant, or when the status
+        # goes back to Good (reset from the app or on the device).
+        self.filter_reset: dict[str, datetime] = {}
+        self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry_id}")
 
     async def login(self) -> None:
         """Async loading of the devices."""
 
         self.client = AmbientikaApiClient(
+            self._hass,
             username=self._credentials["username"],
             password=self._credentials["password"],
         )
         self.devices = await self.client.async_get_data()
+        stored = await self._store.async_load() or {}
+        for serial, value in (stored.get("filter_reset") or {}).items():
+            if (when := dt_util.parse_datetime(value)) is not None:
+                self.filter_reset[serial] = when
 
     async def _async_update_data(self) -> dict[str, DeviceStatus | None]:
         """Fetch each known device status exactly once."""
         LOGGER.debug("Fetching Ambientika device statuses.")
         statuses: dict[str, DeviceStatus | None] = {}
-        token_refreshed = False
 
         for device in self.devices:
             serial_number = device.serial_number
 
             try:
+                # The client logs in again by itself when the token expires.
                 result = await device.status()
-                if (
-                    isinstance(result, Failure)
-                    and _is_authentication_error(result.failure())
-                    and not token_refreshed
-                ):
-                    # The JWT issued at login is never renewed by the library:
-                    # log in again once and retry before asking for new credentials.
-                    token_refreshed = True
-                    await self._async_refresh_token()
-                    result = await device.status()
-            except AmbientikaApiClientAuthenticationError as exception:
+            except (
+                AuthenticationError,
+                AmbientikaApiClientAuthenticationError,
+            ) as exception:
                 raise ConfigEntryAuthFailed(exception) from exception
             except AmbientikaApiClientError as exception:
                 statuses[serial_number] = None
@@ -120,6 +126,7 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
             match result:
                 case Success(status):
                     statuses[serial_number] = status
+                    self._track_filter(serial_number, status)
                     self._report_device_recovery(serial_number)
                     self.last_seen[serial_number] = dt_util.utcnow()
                 case Failure(error) if _is_missing_status_packet(error):
@@ -164,10 +171,7 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
         if device is None:
             raise HomeAssistantError(f"Unknown Ambientika device {serial_number}")
 
-        # ambientika_py has no method for this, so call the API directly.
-        response = await device.api.get(
-            "device/reset-filter", {"deviceSerialNumber": serial_number}
-        )
+        response = await device.reset_filter()
         match response:
             case Success(data):
                 LOGGER.debug("Filter reset for %s: %s", serial_number, data)
@@ -180,21 +184,35 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
                 raise HomeAssistantError(
                     f"Ambientika did not accept the filter reset for {device.name}"
                 )
+        self._record_filter_reset(serial_number)
         self.async_update_device_status(serial_number, filters_status="Good")
         self.alerts.async_filter_reset(device)
+
+    def _track_filter(self, serial_number: str, status: DeviceStatus) -> None:
+        """Record a reset made outside Home Assistant (app or device)."""
+        previous = (self.data or {}).get(serial_number)
+        if (
+            previous is not None
+            and previous.get("filters_status") not in (None, "Good")
+            and status.get("filters_status") == "Good"
+        ):
+            self._record_filter_reset(serial_number)
+
+    def _record_filter_reset(self, serial_number: str) -> None:
+        self.filter_reset[serial_number] = dt_util.utcnow()
+        self._store.async_delay_save(
+            lambda: {
+                "filter_reset": {
+                    serial: when.isoformat()
+                    for serial, when in self.filter_reset.items()
+                }
+            },
+            1,
+        )
 
     def device_error(self, serial_number: str) -> str | None:
         """Return the current error state of a device, if any."""
         return self._device_errors.get(serial_number)
-
-    async def _async_refresh_token(self) -> None:
-        """Log in again and hand the new token to the known devices."""
-        LOGGER.debug("Ambientika token rejected, logging in again.")
-        fresh_devices = await self.client.async_get_data()
-        apis = {device.serial_number: device.api for device in fresh_devices}
-        for device in self.devices:
-            if (api := apis.get(device.serial_number)) is not None:
-                device.api = api
 
     def _report_missing_status(self, serial_number: str) -> None:
         """Record the expected missing-packet state without recurring errors."""

@@ -4,6 +4,19 @@ Each `## X.Y.Z` section becomes the notes of a GitHub release: when the version
 at the top changes on `main`, the release workflow publishes it. Keep it equal
 to `version` in `custom_components/ambientika/manifest.json`.
 
+## 1.6.0
+
+### New
+- **Filter last cleaned** sensor: when the filter was last reset, whether from Home Assistant, the app or the device. The cloud does not give this date, so it starts with the first reset after the update. Also shown in the panel's Diagnostics tab.
+- **Connection** sensor (diagnostic): stays readable when a device is offline, with the reason from the cloud.
+- **Last update** sensor (diagnostic): when the device last sent its status.
+- **New password flow**: if Ambientika refuses the password, Home Assistant asks for the new one instead of failing.
+
+### Changed
+- The integration now talks to the cloud with its own client instead of `ambientika_py`: it uses Home Assistant's shared connection, renews the token by itself (once, even with many devices), and no longer breaks when the cloud leaves out a field. The twilight sensor setting of newer firmware is kept when changing mode.
+- When the cloud is down at startup, Home Assistant retries the setup later instead of showing an error.
+- Tests: from 19 to 39.
+
 ## 1.5.0
 
 - **Schedules** in the panel: change mode, fan speed and humidity target at set times and days, for one or more devices. They are saved as normal Home Assistant automations, so they also show up under Settings > Automations. See the [README](https://github.com/trapassati/ambientika-plus#schedule).

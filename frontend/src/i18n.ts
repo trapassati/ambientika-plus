@@ -86,6 +86,7 @@ const en = {
   serial: "Serial number",
   role: "Role",
   last_seen: "Last status",
+  filter_reset: "Filter cleaned",
   error: "Error",
   error_missing_status: "The cloud has no status for this device (offline or unplugged)",
   none: "None",
@@ -211,6 +212,7 @@ const it: Strings = {
   serial: "Numero di serie",
   role: "Ruolo",
   last_seen: "Ultimo stato",
+  filter_reset: "Filtro pulito",
   error: "Errore",
   error_missing_status:
     "Il cloud non ha uno stato per questo dispositivo (spento o scollegato)",
@@ -335,6 +337,7 @@ const de: Strings = {
   serial: "Seriennummer",
   role: "Rolle",
   last_seen: "Letzter Status",
+  filter_reset: "Filter gereinigt",
   error: "Fehler",
   error_missing_status: "Die Cloud hat keinen Status für dieses Gerät (aus oder getrennt)",
   none: "Keiner",

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ambientika_py import Device, FanSpeed, HumidityLevel, OperatingMode
+from .client import Device, FanSpeed, HumidityLevel, OperatingMode
 
 from homeassistant.components.climate import ClimateEntity
 from homeassistant.components.climate.const import (
@@ -148,7 +148,8 @@ class AmbientikaClimate(AmbientikaCoordinatorEntity, ClimateEntity):
         if not self._status:
             return
 
-        return self._status["operating_mode"].name
+        mode = self._status["operating_mode"]
+        return mode.name if mode is not None else None
 
     @property
     def current_humidity(self) -> int | None:
@@ -164,7 +165,7 @@ class AmbientikaClimate(AmbientikaCoordinatorEntity, ClimateEntity):
         if not self._status:
             return
 
-        return HUMIDITY_LEVEL_TO_INT[self._status["humidity_level"]]
+        return HUMIDITY_LEVEL_TO_INT.get(self._status["humidity_level"])
 
     @property
     def native_current_temperature(self) -> float | None:
@@ -296,13 +297,15 @@ class AmbientikaClimate(AmbientikaCoordinatorEntity, ClimateEntity):
             target_speed,
             target_humidity,
         )
-        status = await self._device.change_mode(
-            {
-                "operating_mode": target_mode,
-                "fan_speed": target_speed,
-                "humidity_level": target_humidity,
-            }
-        )
+        mode = {
+            "operating_mode": target_mode,
+            "fan_speed": target_speed,
+            "humidity_level": target_humidity,
+        }
+        # Newer firmware: send the twilight sensor setting back unchanged.
+        if (light := self._status.get("light_sensor_level")) is not None:
+            mode["light_sensor_level"] = light
+        status = await self._device.change_mode(mode)
         match status:
             case Success(_):
                 LOGGER.debug(

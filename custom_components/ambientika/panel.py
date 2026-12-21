@@ -125,6 +125,7 @@ def async_describe_devices(hass: HomeAssistant) -> list[dict[str, Any]]:
 
             status = data.get(serial)
             last_seen = hub.last_seen.get(serial)
+            filter_reset = hub.filter_reset.get(serial)
             devices.append(
                 {
                     "serial_number": serial,
@@ -138,6 +139,7 @@ def async_describe_devices(hass: HomeAssistant) -> list[dict[str, Any]]:
                     "available": status is not None,
                     "error": hub.device_error(serial),
                     "last_seen": last_seen.isoformat() if last_seen else None,
+                    "filter_reset": filter_reset.isoformat() if filter_reset else None,
                     "status": (
                         {key: _enum_name(value) for key, value in status.items()}
                         if status

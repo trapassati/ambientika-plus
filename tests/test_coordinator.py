@@ -6,17 +6,25 @@ from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, MagicMock
 
-from ambientika_py import FanSpeed, HumidityLevel, OperatingMode
 from returns.result import Failure, Success
 
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 
 from custom_components.ambientika.api import AmbientikaApiClientAuthenticationError
-from custom_components.ambientika.binary_sensor import HumidityAlarmBinarySensor
+from custom_components.ambientika.binary_sensor import (
+    ConnectivityBinarySensor,
+    HumidityAlarmBinarySensor,
+)
+from custom_components.ambientika.client import (
+    AuthenticationError,
+    FanSpeed,
+    HumidityLevel,
+    OperatingMode,
+)
 from custom_components.ambientika.climate import AmbientikaClimate
 from custom_components.ambientika.const import LOGGER
 from custom_components.ambientika.hub import AmbientikaHub
-from custom_components.ambientika.sensor import AirQualitySensor
+from custom_components.ambientika.sensor import AirQualitySensor, LastUpdateSensor
 
 
 def _device(serial_number: str, result: object) -> SimpleNamespace:
@@ -53,6 +61,9 @@ def _hub(*devices: SimpleNamespace) -> AmbientikaHub:
     hub.last_seen = {}
     hub.last_poll = None
     hub.alerts = MagicMock()
+    hub.filter_reset = {}
+    hub._store = MagicMock()
+    hub.data = None
     return hub
 
 
@@ -243,41 +254,104 @@ class AmbientikaCoordinatorTest(IsolatedAsyncioTestCase):
         )
 
 
-class AmbientikaTokenRefreshTest(IsolatedAsyncioTestCase):
-    """Verify that an expired token triggers one new login before failing."""
+class AmbientikaAuthTest(IsolatedAsyncioTestCase):
+    """Verify that a refused login asks for the password again."""
 
-    async def test_expired_token_logs_in_again_and_retries(self) -> None:
-        """Retry the status request with the new token after a 401."""
-        status = _status("SERIAL-A")
+    async def test_refused_new_login_asks_for_credentials(self) -> None:
+        """The client could not log in again: start the reauth flow."""
         device = _device("SERIAL-A", None)
-        device.api = "old-api"
-        device.status = AsyncMock(
-            side_effect=[Failure({"status_code": 401, "data": None}), Success(status)]
-        )
-        hub = _hub(device)
-        hub.client = SimpleNamespace(
-            async_get_data=AsyncMock(
-                return_value=[SimpleNamespace(serial_number="SERIAL-A", api="new-api")]
-            )
-        )
-
-        data = await hub._async_update_data()
-
-        self.assertEqual(data, {"SERIAL-A": status})
-        self.assertEqual(device.api, "new-api")
-        hub.client.async_get_data.assert_awaited_once()
-
-    async def test_rejected_new_login_asks_for_credentials(self) -> None:
-        """Raise ConfigEntryAuthFailed when the token is still rejected."""
-        device = _device("SERIAL-A", Failure({"status_code": 401, "data": None}))
-        device.api = "old-api"
-        hub = _hub(device)
-        hub.client = SimpleNamespace(
-            async_get_data=AsyncMock(
-                return_value=[SimpleNamespace(serial_number="SERIAL-A", api="new-api")]
-            )
-        )
+        device.status = AsyncMock(side_effect=AuthenticationError("refused"))
 
         with self.assertRaises(ConfigEntryAuthFailed):
-            await hub._async_update_data()
-        hub.client.async_get_data.assert_awaited_once()
+            await _hub(device)._async_update_data()
+
+    async def test_token_still_rejected_asks_for_credentials(self) -> None:
+        """A 401 that survives the client's new login also starts reauth."""
+        device = _device("SERIAL-A", Failure({"status_code": 401, "data": None}))
+
+        with self.assertRaises(ConfigEntryAuthFailed):
+            await _hub(device)._async_update_data()
+
+
+class AmbientikaNewEntitiesTest(IsolatedAsyncioTestCase):
+    """Verify the connection, last update and filter reset tracking."""
+
+    async def test_filter_back_to_good_records_a_reset(self) -> None:
+        """A reset made in the app shows up as a filter reset."""
+        bad = {**_status("SERIAL-A"), "filters_status": "Bad"}
+        device = _device("SERIAL-A", Success(_status("SERIAL-A")))
+        hub = _hub(device)
+        hub.data = {"SERIAL-A": bad}
+
+        await hub._async_update_data()
+
+        self.assertIn("SERIAL-A", hub.filter_reset)
+        hub._store.async_delay_save.assert_called_once()
+
+    async def test_good_filter_records_nothing(self) -> None:
+        """No change in the filter status, no reset."""
+        device = _device("SERIAL-A", Success(_status("SERIAL-A")))
+        hub = _hub(device)
+        hub.data = {"SERIAL-A": _status("SERIAL-A")}
+
+        await hub._async_update_data()
+
+        self.assertEqual(hub.filter_reset, {})
+
+    async def test_reset_from_home_assistant_is_recorded(self) -> None:
+        """The button and the repair record the reset."""
+        device = _device("SERIAL-A", Success(_status("SERIAL-A")))
+        device.reset_filter = AsyncMock(return_value=Success(None))
+        hub = _hub(device)
+        hub.async_update_device_status = MagicMock()
+
+        await hub.async_reset_filter("SERIAL-A")
+
+        self.assertIn("SERIAL-A", hub.filter_reset)
+        hub.alerts.async_filter_reset.assert_called_once_with(device)
+
+    async def test_refused_reset_raises(self) -> None:
+        """A refused reset is an error and records nothing."""
+        device = _device("SERIAL-A", Success(_status("SERIAL-A")))
+        device.reset_filter = AsyncMock(
+            return_value=Failure({"status_code": 500, "data": None})
+        )
+        hub = _hub(device)
+
+        with self.assertRaises(HomeAssistantError):
+            await hub.async_reset_filter("SERIAL-A")
+        self.assertEqual(hub.filter_reset, {})
+
+    def test_connectivity_stays_available_when_offline(self) -> None:
+        """The connection sensor shows offline instead of unavailable."""
+        device = _device("SERIAL-A", None)
+        coordinator = _EntityCoordinator({"SERIAL-A": None})
+        coordinator.device_error = MagicMock(return_value="missing_status")
+        sensor = ConnectivityBinarySensor(coordinator, device)
+
+        self.assertTrue(sensor.available)
+        self.assertFalse(sensor.is_on)
+        self.assertEqual(sensor.extra_state_attributes, {"error": "missing_status"})
+
+        coordinator.data = {"SERIAL-A": _status("SERIAL-A")}
+        self.assertTrue(sensor.is_on)
+
+    def test_last_update_reads_the_hub(self) -> None:
+        """The last update sensor shows when the status last arrived."""
+        device = _device("SERIAL-A", None)
+        coordinator = _EntityCoordinator({"SERIAL-A": None})
+        coordinator.last_seen = {}
+        sensor = LastUpdateSensor(coordinator, device)
+        self.assertTrue(sensor.available)
+        self.assertIsNone(sensor.native_value)
+
+    def test_missing_fields_do_not_break_entities(self) -> None:
+        """A status with gaps gives unknown values, not errors."""
+        status = dict.fromkeys(_status("SERIAL-A"))
+        device = _device("SERIAL-A", None)
+        coordinator = _EntityCoordinator({"SERIAL-A": status})
+        climate = AmbientikaClimate(coordinator, device)
+        self.assertIsNone(climate.preset_mode)
+        self.assertIsNone(climate.target_humidity)
+        self.assertIsNone(climate.fan_mode)
+        self.assertIsNone(AirQualitySensor(coordinator, device).native_value)

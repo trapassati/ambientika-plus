@@ -9,7 +9,9 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 
+from .api import AmbientikaApiClientAuthenticationError, AmbientikaApiClientError
 from .const import DOMAIN
 from .hub import AmbientikaHub
 from .panel import async_remove_panel, async_setup_panel
@@ -28,8 +30,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up this integration using UI."""
     hass.data.setdefault(DOMAIN, {})
 
-    hub = AmbientikaHub(hass=hass, config=entry.data)
-    await hub.login()
+    hub = AmbientikaHub(hass=hass, entry=entry)
+    try:
+        await hub.login()
+    except AmbientikaApiClientAuthenticationError as err:
+        raise ConfigEntryAuthFailed(err) from err
+    except AmbientikaApiClientError as err:
+        # Cloud down at startup: Home Assistant retries later by itself.
+        raise ConfigEntryNotReady(err) from err
     hass.data[DOMAIN][entry.entry_id] = hub
 
     # https://developers.home-assistant.io/docs/integration_fetching_data#coordinated-single-api-poll-for-data-for-all-entities
@@ -37,7 +45,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await async_setup_panel(hass)
-    entry.async_on_unload(entry.add_update_listener(async_reload_entry))
 
     return True
 
@@ -50,9 +57,3 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if not hass.data[DOMAIN]:
             async_remove_panel(hass)
     return unloaded
-
-
-async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Reload config entry."""
-    await async_unload_entry(hass, entry)
-    await async_setup_entry(hass, entry)

@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
-from ambientika_py import Device
+from .client import Device
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.components.binary_sensor import BinarySensorEntity
+from homeassistant.components.binary_sensor import (
+    BinarySensorDeviceClass,
+    BinarySensorEntity,
+)
+from homeassistant.const import EntityCategory
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, LOGGER
@@ -24,6 +29,7 @@ async def async_setup_entry(
     # https://github.com/DeebotUniverse/Deebot-4-Home-Assistant/blob/dev/custom_components/deebot/sensor.py#L79
     async_add_entities(HumidityAlarmBinarySensor(hub, device) for device in hub.devices)
     async_add_entities(NightAlarmBinarySensor(hub, device) for device in hub.devices)
+    async_add_entities(ConnectivityBinarySensor(hub, device) for device in hub.devices)
 
 
 class BinarySensorBase(AmbientikaCoordinatorEntity, BinarySensorEntity):
@@ -91,3 +97,32 @@ class NightAlarmBinarySensor(BinarySensorBase):
         """Return true if the binary_sensor is on."""
         if self._status:
             return self._status["night_alarm"] is True
+
+
+class ConnectivityBinarySensor(BinarySensorBase):
+    """On while the cloud has a recent status for the device."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "connectivity"
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: AmbientikaHub, device: Device) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator, device)
+        self._attr_unique_id = f"{self._device.serial_number}_connectivity"
+
+    @property
+    def available(self) -> bool:
+        """Stay available while the device is offline: that is what it shows."""
+        return CoordinatorEntity.available.fget(self)
+
+    @property
+    def is_on(self) -> bool:
+        """Return true when the device is online."""
+        return self._status is not None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str | None]:
+        """Say why the device is offline, if the cloud gave a reason."""
+        return {"error": self.coordinator.device_error(self._device.serial_number)}

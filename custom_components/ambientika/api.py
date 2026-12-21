@@ -1,15 +1,13 @@
-"""API Client.
+"""Login and device discovery for an Ambientika account."""
 
-This uses https://pypi.org/project/ambientika/ as a facade.
-Ambientika API: https://app.ambientika.eu:4521/swagger/index.html.
-"""
+from __future__ import annotations
 
-from returns.result import Failure
-from returns.primitives.exceptions import UnwrapFailedError
+import aiohttp
 
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from ambientika_py import authenticate, Device
-
+from .client import AmbientikaClient, AuthenticationError, CloudError, Device
 from .const import DEFAULT_HOST, LOGGER
 
 
@@ -22,49 +20,22 @@ class AmbientikaApiClientAuthenticationError(AmbientikaApiClientError):
 
 
 class AmbientikaApiClient:
-    """API Client Class."""
+    """Log in to an account and list its devices."""
 
-    def __init__(self, username: str, password: str) -> None:
-        """Create an instance of the API."""
-        self._username = username
-        self._password = password
-        self._host = DEFAULT_HOST
+    def __init__(self, hass: HomeAssistant, username: str, password: str) -> None:
+        """Create the client on Home Assistant's shared HTTP session."""
+        self.client = AmbientikaClient(
+            async_get_clientsession(hass), username, password, DEFAULT_HOST
+        )
 
     async def async_get_data(self) -> list[Device]:
-        """Get all devices from the API.
-
-        The devices are flattend. Meaning, the information about rooms and houses is not made available to hass.
-        """
-
+        """Log in and return all devices, with their house and room names."""
         try:
             LOGGER.debug("Authenticating with Ambientika API.")
-            authenticator = await authenticate(
-                self._username, self._password, self._host
-            )
-            api_client = authenticator.unwrap()
-        except UnwrapFailedError as exception:
-            raise AmbientikaApiClientAuthenticationError(
-                "Server can't be reached or Invalid credentials"
-            ) from exception  # no idea if the UnwrapFilaedError should be used here.
-
-        LOGGER.debug("fetching houses.")
-        houses = await api_client.houses()
-        if isinstance(houses, Failure):
-            raise AmbientikaApiClientError("Ambientika does not have houses set up")
-
-        try:
-            # TODO: write tests
-            LOGGER.debug("fetching devices.")
-            devices = []
-            for house in houses.unwrap():
-                for room in house.rooms:
-                    for device in room.devices:
-                        # Keep the place names for the panel, which groups by house.
-                        device.house_name = house.name
-                        device.room_name = room.name
-                        devices.append(device)
-            return devices
-        except UnwrapFailedError as exception:
-            raise AmbientikaApiClientError("Could not fetch devices") from exception
-        except Exception as exception:
-            raise AmbientikaApiClientError("Unknown error") from exception
+            await self.client.login()
+            LOGGER.debug("Fetching devices.")
+            return await self.client.devices()
+        except AuthenticationError as exception:
+            raise AmbientikaApiClientAuthenticationError(str(exception)) from exception
+        except (CloudError, aiohttp.ClientError, TimeoutError) as exception:
+            raise AmbientikaApiClientError(str(exception)) from exception

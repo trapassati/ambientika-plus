@@ -7,12 +7,23 @@
           "username": "Username",
           "password": "Password"
         }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to Ambientika again",
+        "description": "Ambientika no longer accepts the password of {username}. Enter the current password.",
+        "data": {
+          "password": "Password"
+        }
       }
     },
     "error": {
       "auth": "Username/Password is wrong.",
       "connection": "Unable to connect to the server.",
       "unknown": "Unknown error occurred."
+    },
+    "abort": {
+      "reauth_successful": "The password has been updated.",
+      "no_supported_devices_found": "No Ambientika devices were found on this account."
     }
   },
   "entity": {
@@ -26,6 +37,9 @@
       },
       "humidity_alarm": {
         "name": "Humidity Alarm"
+      },
+      "connectivity": {
+        "name": "Connection"
       }
     },
     "button": {
@@ -57,6 +71,12 @@
       },
       "humidity": {
         "name": "Humidity"
+      },
+      "filter_reset": {
+        "name": "Filter last cleaned"
+      },
+      "last_update": {
+        "name": "Last update"
       }
     }
   },
