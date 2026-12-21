@@ -5,10 +5,11 @@ import { useDevices, errorMessage, prefersReducedMotion } from "./hooks";
 import { Overview } from "./Overview";
 import { History } from "./History";
 import { Diagnostics } from "./Diagnostics";
+import { SchedulePanel } from "./Schedule";
 import { Icon, mdiMenu, mdiRefresh } from "./icons";
 import type { Hass } from "./types";
 
-type Tab = "overview" | "history" | "diagnostics";
+type Tab = "overview" | "history" | "schedule" | "diagnostics";
 
 export interface Toast {
   id: number;
@@ -64,6 +65,13 @@ export function App({ hass, narrow, host }: { hass: Hass; narrow: boolean; host:
     );
   }, [tab]);
 
+  const alerts = data?.accounts.flatMap((account) => account.alerts ?? []) ?? [];
+
+  const openRepairs = () => {
+    history.pushState(null, "", "/config/repairs");
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+  };
+
   const toggleMenu = () =>
     host.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true }));
 
@@ -83,7 +91,7 @@ export function App({ hass, narrow, host }: { hass: Hass; narrow: boolean; host:
         )}
         <h1 className="ak-title">{t.title}</h1>
         <nav className="ak-tabs" role="tablist">
-          {(["overview", "history", "diagnostics"] as Tab[]).map((name) => (
+          {(["overview", "history", "schedule", "diagnostics"] as Tab[]).map((name) => (
             <button
               key={name}
               role="tab"
@@ -114,6 +122,22 @@ export function App({ hass, narrow, host }: { hass: Hass; narrow: boolean; host:
       </header>
 
       <main className="ak-content" ref={contentRef}>
+        {alerts.length > 0 && (
+          <div className="ak-banner is-warn ak-alerts" role="status">
+            <ul>
+              {alerts.map((alert) => (
+                <li key={`${alert.type}-${alert.serial_number ?? ""}`}>
+                  {format(t[`alert_${alert.type}`], { device: alert.device ?? "" })}
+                </li>
+              ))}
+            </ul>
+            {hass.user?.is_admin && (
+              <button className="ak-button is-small" onClick={openRepairs}>
+                {t.alert_open_repairs}
+              </button>
+            )}
+          </div>
+        )}
         {error && !data && <div className="ak-banner is-error">{format(t.load_error, { error })}</div>}
         {!data && !error && <div className="ak-empty">{t.loading}</div>}
         {data && data.devices.length === 0 && <div className="ak-empty">{t.no_devices}</div>}
@@ -121,6 +145,7 @@ export function App({ hass, narrow, host }: { hass: Hass; narrow: boolean; host:
           <>
             {tab === "overview" && <Overview ctx={ctx} devices={data.devices} />}
             {tab === "history" && <History ctx={ctx} devices={data.devices} />}
+            {tab === "schedule" && <SchedulePanel ctx={ctx} devices={data.devices} />}
             {tab === "diagnostics" && <Diagnostics ctx={ctx} data={data} />}
           </>
         )}

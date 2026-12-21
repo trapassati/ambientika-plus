@@ -25,6 +25,8 @@ export interface Hass {
     target?: { entity_id: string | string[] },
   ): Promise<unknown>;
   callWS<T>(message: Record<string, unknown>): Promise<T>;
+  callApi<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: Record<string, unknown>): Promise<T>;
+  user?: { id: string; name: string; is_admin: boolean };
 }
 
 export type EntityRole =
@@ -75,6 +77,14 @@ export interface AmbientikaAccount {
   last_update_success: boolean;
   last_update: string | null;
   update_interval: number | null;
+  alerts?: AmbientikaAlert[];
+}
+
+export interface AmbientikaAlert {
+  type: "filter" | "offline" | "cloud";
+  device: string | null;
+  serial_number: string | null;
+  since: string;
 }
 
 export interface DevicesResponse {

@@ -59,5 +59,30 @@
         "name": "Luftfeuchtigkeit"
       }
     }
+  },
+  "issues": {
+    "filter_alert": {
+      "title": "{device}: Filter reinigen",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Filter von {device}",
+            "description": "Ambientika meldet, dass der Filter von {device} gereinigt werden muss. Reinige oder ersetze ihn und drücke dann auf Senden, um den Filterzähler zurückzusetzen."
+          }
+        },
+        "abort": {
+          "not_loaded": "Die Ambientika-Integration ist nicht geladen.",
+          "reset_failed": "Ambientika hat das Zurücksetzen des Filters nicht angenommen. Versuche es später erneut."
+        }
+      }
+    },
+    "offline_alert": {
+      "title": "{device} ist offline",
+      "description": "{device} hat seit über 30 Minuten keinen Status an die Ambientika-Cloud gesendet. Prüfe Stromversorgung und WLAN. Diese Meldung verschwindet, sobald es sich wieder meldet."
+    },
+    "cloud_alert": {
+      "title": "Ambientika-Cloud antwortet nicht",
+      "description": "Die Ambientika-Cloud antwortet seit {minutes} Minuten nicht, daher kann kein Gerät gelesen oder gesteuert werden. Diese Meldung verschwindet, sobald die Cloud wieder antwortet."
+    }
   }
 }

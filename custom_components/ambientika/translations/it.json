@@ -88,5 +88,30 @@
         "name": "Umidità"
       }
     }
+  },
+  "issues": {
+    "filter_alert": {
+      "title": "{device}: pulisci il filtro",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Filtro di {device}",
+            "description": "Ambientika segnala che il filtro di {device} va pulito. Puliscilo o sostituiscilo, poi premi Invia per azzerare il contatore del filtro."
+          }
+        },
+        "abort": {
+          "not_loaded": "L'integrazione Ambientika non è caricata.",
+          "reset_failed": "Ambientika non ha accettato l'azzeramento del filtro. Riprova più tardi."
+        }
+      }
+    },
+    "offline_alert": {
+      "title": "{device} è offline",
+      "description": "{device} non invia il suo stato al cloud Ambientika da più di 30 minuti. Controlla che sia alimentato e connesso al Wi-Fi. Questo avviso sparisce quando torna a comunicare."
+    },
+    "cloud_alert": {
+      "title": "Il cloud Ambientika non risponde",
+      "description": "Il cloud Ambientika non risponde da {minutes} minuti, quindi nessun dispositivo può essere letto o comandato. Questo avviso sparisce quando il cloud torna a rispondere."
+    }
   }
 }
