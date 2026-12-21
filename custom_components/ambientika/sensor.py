@@ -14,7 +14,9 @@ from ambientika_py import Device
 from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.components.sensor.const import SensorDeviceClass
+from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.sensor.const import SensorDeviceClass, SensorStateClass
+from homeassistant.const import PERCENTAGE, UnitOfTemperature
 
 from .const import DOMAIN, AirQuality, FilterStatus
 from .entity import AmbientikaCoordinatorEntity
@@ -29,13 +31,13 @@ async def async_setup_entry(
 
     # TODO: this could be simplified with ENTITY_DESCTIPTIONS, but requires event subscription
     # https://github.com/DeebotUniverse/Deebot-4-Home-Assistant/blob/dev/custom_components/deebot/sensor.py#L79
-    # async_add_entities(TemperatureSensor(hub, device) for device in hub.devices)
-    # async_add_entities(HumiditySensor(hub, device) for device in hub.devices)
+    async_add_entities(TemperatureSensor(hub, device) for device in hub.devices)
+    async_add_entities(HumiditySensor(hub, device) for device in hub.devices)
     async_add_entities(AirQualitySensor(hub, device) for device in hub.devices)
     async_add_entities(FilterStatusSensor(hub, device) for device in hub.devices)
 
 
-class SensorBase(AmbientikaCoordinatorEntity):
+class SensorBase(AmbientikaCoordinatorEntity, SensorEntity):
     """Base representation of an Ambientika Sensor."""
 
     # TODO:
@@ -59,13 +61,13 @@ class SensorBase(AmbientikaCoordinatorEntity):
 
 
 class TemperatureSensor(SensorBase):
-    """Sensor for the Air Quality status."""
+    """Sensor for the room temperature."""
 
     _attr_has_entity_name = True
     _attr_translation_key = "temperature"
-    # _attr_icon = "mdi:thermometer"
     _attr_device_class = SensorDeviceClass.TEMPERATURE
-    _attr_unit_of_measurement = "°C"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
 
     def __init__(self, coordinator: AmbientikaHub, device: Device) -> None:
         """Initialize the sensor."""
@@ -73,20 +75,20 @@ class TemperatureSensor(SensorBase):
         self._attr_unique_id = f"{self._device.name}_temperature"
 
     @property
-    def state(self):
+    def native_value(self):
         """State of the sensor."""
         if self._status:
             return self._status["temperature"]
 
 
 class HumiditySensor(SensorBase):
-    """Sensor for the Air Quality status."""
+    """Sensor for the room humidity."""
 
     _attr_has_entity_name = True
     _attr_translation_key = "humidity"
-    # _attr_icon = "mdi:air-purifier"
     _attr_device_class = SensorDeviceClass.HUMIDITY
-    _attr_unit_of_measurement = "%"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = PERCENTAGE
 
     def __init__(self, coordinator: AmbientikaHub, device: Device) -> None:
         """Initialize the sensor."""
@@ -94,7 +96,7 @@ class HumiditySensor(SensorBase):
         self._attr_unique_id = f"{self._device.name}_humidity"
 
     @property
-    def state(self):
+    def native_value(self):
         """State of the sensor."""
         if self._status:
             return self._status["humidity"]
@@ -106,6 +108,8 @@ class AirQualitySensor(SensorBase):
     _attr_has_entity_name = True
     _attr_translation_key = "air_quality"
     _attr_icon = "mdi:air-purifier"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = [quality.value for quality in AirQuality]
 
     def __init__(self, coordinator: AmbientikaHub, device: Device) -> None:
         """Initialize the sensor."""
@@ -113,10 +117,10 @@ class AirQualitySensor(SensorBase):
         self._attr_unique_id = f"{self._device.name}_air_quality"
 
     @property
-    def state(self):
+    def native_value(self):
         """State of the sensor."""
         if self._status:
-            return AirQuality[self._status["air_quality"]]
+            return AirQuality[self._status["air_quality"]].value
 
 
 class FilterStatusSensor(SensorBase):
@@ -126,6 +130,7 @@ class FilterStatusSensor(SensorBase):
     _attr_translation_key = "filter_status"
     _attr_icon = "mdi:air-filter"
     _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = [status.value for status in FilterStatus]
 
     def __init__(self, coordinator: AmbientikaHub, device: Device) -> None:
         """Initialize the sensor."""
@@ -133,12 +138,7 @@ class FilterStatusSensor(SensorBase):
         self._attr_unique_id = f"{self._device.name}_filter_status"
 
     @property
-    def state(self):
+    def native_value(self):
         """State of the sensor."""
         if self._status:
-            return FilterStatus[self._status["filters_status"]]
-
-    @property
-    def options(self):
-        """Return the list of available options."""
-        return [name for name, _ in FilterStatus.__members__.items()]
+            return FilterStatus[self._status["filters_status"]].value

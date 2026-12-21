@@ -16,6 +16,7 @@ from homeassistant.components.climate.const import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 # from homeassistant.util.percentage import (
 # ordered_list_item_to_percentage,
@@ -210,8 +211,12 @@ class AmbientikaClimate(AmbientikaCoordinatorEntity, ClimateEntity):
 
         if hvac_mode == HVACMode.OFF:
             await self.async_set_device(operation_mode="Off")
-        else:
-            await self.async_set_device(operation_mode="Auto")
+        elif self._status["operating_mode"] == OperatingMode.Off:
+            # Turn back on in the mode the device had before it was switched off.
+            last_mode = self._status.get("last_operating_mode")
+            if last_mode is None or last_mode == OperatingMode.Off:
+                last_mode = OperatingMode.Auto
+            await self.async_set_device(operation_mode=last_mode.name)
 
     async def async_set_preset_mode(self, preset_mode: str):
         """Set the fan operation mode."""
@@ -263,7 +268,7 @@ class AmbientikaClimate(AmbientikaCoordinatorEntity, ClimateEntity):
         if operation_mode:
             target_mode = OperatingMode[operation_mode]
         else:
-            if self._status["operating_mode"]:
+            if self._status["operating_mode"] is not None:
                 target_mode = self._status["operating_mode"]
             else:
                 target_mode = OperatingMode.Auto
@@ -271,7 +276,7 @@ class AmbientikaClimate(AmbientikaCoordinatorEntity, ClimateEntity):
         if fan_mode:
             target_speed = FanSpeed[FAN_SPEED_HVAC_TO_AMBIENTIKA[fan_mode].name]
         else:
-            if self._status["fan_speed"]:
+            if self._status["fan_speed"] is not None:
                 target_speed = self._status["fan_speed"]
             else:
                 target_speed = FanSpeed.Low
@@ -279,7 +284,7 @@ class AmbientikaClimate(AmbientikaCoordinatorEntity, ClimateEntity):
         if humidity:
             target_humidity = HUMIDITY_INT_TO_LEVEL[humidity]
         else:
-            if self._status["humidity_level"]:
+            if self._status["humidity_level"] is not None:
                 target_humidity = self._status["humidity_level"]
             else:
                 target_humidity = HumidityLevel.Normal
@@ -303,10 +308,22 @@ class AmbientikaClimate(AmbientikaCoordinatorEntity, ClimateEntity):
                 LOGGER.debug(
                     "Writing to device %s: success", self._device.serial_number
                 )
-                await self.coordinator.async_request_refresh()
+                changes = {
+                    "operating_mode": target_mode,
+                    "fan_speed": target_speed,
+                    "humidity_level": target_humidity,
+                }
+                if target_mode != self._status["operating_mode"]:
+                    changes["last_operating_mode"] = self._status["operating_mode"]
+                self.coordinator.async_update_device_status(
+                    self._device.serial_number, **changes
+                )
             case Failure(error):
                 LOGGER.error(
                     "Writing to device %s: failed. %s",
                     self._device.serial_number,
                     error,
+                )
+                raise HomeAssistantError(
+                    f"Ambientika did not accept the change for {self._device.name}"
                 )

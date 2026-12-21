@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 from ambientika_py import FanSpeed, HumidityLevel, OperatingMode
 from returns.result import Failure, Success
 
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 
 from custom_components.ambientika.api import AmbientikaApiClientAuthenticationError
 from custom_components.ambientika.binary_sensor import HumidityAlarmBinarySensor
@@ -50,6 +50,8 @@ def _hub(*devices: SimpleNamespace) -> AmbientikaHub:
     hub = object.__new__(AmbientikaHub)
     hub.devices = list(devices)
     hub._device_errors = {}
+    hub.last_seen = {}
+    hub.last_poll = None
     return hub
 
 
@@ -60,6 +62,7 @@ class _EntityCoordinator:
         self.data = data
         self.last_update_success = True
         self.async_request_refresh = AsyncMock()
+        self.async_update_device_status = MagicMock()
 
 
 class AmbientikaCoordinatorTest(IsolatedAsyncioTestCase):
@@ -170,8 +173,8 @@ class AmbientikaCoordinatorTest(IsolatedAsyncioTestCase):
         with self.assertRaises(ConfigEntryAuthFailed):
             await hub._async_update_data()
 
-    async def test_successful_write_requests_shared_refresh(self) -> None:
-        """Refresh the coordinator after a successful device write."""
+    async def test_successful_write_updates_shared_status(self) -> None:
+        """Apply a confirmed write to the shared status without a new poll."""
         status = _status("SERIAL-A")
         device = _device("SERIAL-A", Success(status))
         device.change_mode.return_value = Success(None)
@@ -181,7 +184,62 @@ class AmbientikaCoordinatorTest(IsolatedAsyncioTestCase):
         await entity.async_set_device(operation_mode="Off")
 
         device.change_mode.assert_awaited_once()
-        coordinator.async_request_refresh.assert_awaited_once_with()
+        coordinator.async_update_device_status.assert_called_once_with(
+            "SERIAL-A",
+            operating_mode=OperatingMode.Off,
+            fan_speed=FanSpeed.Low,
+            humidity_level=HumidityLevel.Normal,
+            last_operating_mode=OperatingMode.Auto,
+        )
+        coordinator.async_request_refresh.assert_not_awaited()
+
+    async def test_failed_write_raises(self) -> None:
+        """Report a rejected write to the caller instead of failing silently."""
+        status = _status("SERIAL-A")
+        device = _device("SERIAL-A", Success(status))
+        device.change_mode.return_value = Failure({"status_code": 500, "data": None})
+        coordinator = _EntityCoordinator({"SERIAL-A": status})
+        entity = AmbientikaClimate(coordinator, device)
+
+        with self.assertRaises(HomeAssistantError):
+            await entity.async_set_device(fan_mode="high")
+        coordinator.async_update_device_status.assert_not_called()
+
+    async def test_zero_valued_settings_are_kept(self) -> None:
+        """Smart mode and the Dry level (value 0) survive a fan speed change."""
+        status = _status("SERIAL-A") | {
+            "operating_mode": OperatingMode.Smart,
+            "humidity_level": HumidityLevel.Dry,
+        }
+        device = _device("SERIAL-A", Success(status))
+        device.change_mode.return_value = Success(None)
+        entity = AmbientikaClimate(_EntityCoordinator({"SERIAL-A": status}), device)
+
+        await entity.async_set_device(fan_mode="high")
+
+        device.change_mode.assert_awaited_once_with(
+            {
+                "operating_mode": OperatingMode.Smart,
+                "fan_speed": FanSpeed.High,
+                "humidity_level": HumidityLevel.Dry,
+            }
+        )
+
+    async def test_turn_on_restores_last_mode(self) -> None:
+        """Turning on goes back to the mode used before the device was off."""
+        status = _status("SERIAL-A") | {
+            "operating_mode": OperatingMode.Off,
+            "last_operating_mode": OperatingMode.Night,
+        }
+        device = _device("SERIAL-A", Success(status))
+        device.change_mode.return_value = Success(None)
+        entity = AmbientikaClimate(_EntityCoordinator({"SERIAL-A": status}), device)
+
+        await entity.async_turn_on()
+
+        self.assertEqual(
+            device.change_mode.await_args.args[0]["operating_mode"], OperatingMode.Night
+        )
 
 
 class AmbientikaTokenRefreshTest(IsolatedAsyncioTestCase):

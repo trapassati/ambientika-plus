@@ -1,5 +1,5 @@
 {
-  "name": "HomeAssistant integration for Ambientika",
+  "name": "Ambientika Plus",
   "hide_default_branch": true,
   "homeassistant": "2025.1.4",
   "render_readme": true

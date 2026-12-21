@@ -14,6 +14,7 @@ from ambientika_py import Device
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from returns.result import Failure, Success
@@ -80,10 +81,16 @@ class FilterResetButton(ButtonEntity):
                     self._device.serial_number,
                     data,
                 )
+                self._hub.async_update_device_status(
+                    self._device.serial_number, filters_status="Good"
+                )
             case Failure(error):
                 LOGGER.error(
                     "[%s] press %s: failed. %s",
                     "button",
                     self._device.serial_number,
                     error,
+                )
+                raise HomeAssistantError(
+                    f"Ambientika did not accept the filter reset for {self._device.name}"
                 )

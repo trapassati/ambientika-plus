@@ -1,0 +1,83 @@
+/** Minimal shapes of the Home Assistant frontend objects the panel uses. */
+
+export interface HassEntity {
+  entity_id: string;
+  state: string;
+  attributes: Record<string, any>;
+  last_changed: string;
+  last_updated: string;
+}
+
+export interface HassConnection {
+  sendMessagePromise<T>(message: Record<string, unknown>): Promise<T>;
+}
+
+export interface Hass {
+  states: Record<string, HassEntity>;
+  language: string;
+  locale?: { language: string };
+  themes?: { darkMode?: boolean };
+  connection: HassConnection;
+  callService(
+    domain: string,
+    service: string,
+    data?: Record<string, unknown>,
+    target?: { entity_id: string | string[] },
+  ): Promise<unknown>;
+  callWS<T>(message: Record<string, unknown>): Promise<T>;
+}
+
+export type EntityRole =
+  | "climate"
+  | "temperature"
+  | "humidity"
+  | "air_quality"
+  | "filter_status"
+  | "humidity_alarm"
+  | "night_alarm"
+  | "filter_reset";
+
+export interface DeviceStatus {
+  operating_mode: string;
+  fan_speed: string;
+  humidity_level: string;
+  temperature: number;
+  humidity: number;
+  air_quality: string;
+  humidity_alarm: boolean;
+  filters_status: string;
+  night_alarm: boolean;
+  device_role: string;
+  last_operating_mode: string;
+  packet_type: string;
+  device_type: string;
+}
+
+export interface AmbientikaDevice {
+  serial_number: string;
+  device_id: string | null;
+  entry_id: string;
+  name: string;
+  house: string | null;
+  room: string | null;
+  role: string;
+  zone_index: number;
+  available: boolean;
+  error: string | null;
+  last_seen: string | null;
+  status: DeviceStatus | null;
+  entities: Partial<Record<EntityRole, string>>;
+}
+
+export interface AmbientikaAccount {
+  entry_id: string;
+  title: string;
+  last_update_success: boolean;
+  last_update: string | null;
+  update_interval: number | null;
+}
+
+export interface DevicesResponse {
+  devices: AmbientikaDevice[];
+  accounts: AmbientikaAccount[];
+}
