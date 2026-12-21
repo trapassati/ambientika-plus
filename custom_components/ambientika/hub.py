@@ -8,7 +8,7 @@ References:
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from ambientika_py import Device, DeviceStatus
@@ -16,10 +16,11 @@ from returns.result import Failure, Success
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.util import dt as dt_util
 
 
 from .api import (
@@ -62,6 +63,8 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
         }
         self.devices: list[Device] = []
         self._device_errors: dict[str, str] = {}
+        self.last_seen: dict[str, datetime] = {}
+        self.last_poll: datetime | None = None
 
         super().__init__(
             hass=hass,
@@ -115,6 +118,7 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
                 case Success(status):
                     statuses[serial_number] = status
                     self._report_device_recovery(serial_number)
+                    self.last_seen[serial_number] = dt_util.utcnow()
                 case Failure(error) if _is_missing_status_packet(error):
                     statuses[serial_number] = None
                     self._report_missing_status(serial_number)
@@ -131,7 +135,26 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
                         serial_number, TypeError("Unexpected status response")
                     )
 
+        self.last_poll = dt_util.utcnow()
         return statuses
+
+    @callback
+    def async_update_device_status(self, serial_number: str, **changes: Any) -> None:
+        """Apply a confirmed write to the shared status right away.
+
+        The cloud can take a while to report the new state, so an immediate
+        refresh could show the old values again. The next regular poll
+        replaces this with what the device reports.
+        """
+        data = dict(self.data or {})
+        if (status := data.get(serial_number)) is None:
+            return
+        data[serial_number] = {**status, **changes}
+        self.async_set_updated_data(data)
+
+    def device_error(self, serial_number: str) -> str | None:
+        """Return the current error state of a device, if any."""
+        return self._device_errors.get(serial_number)
 
     async def _async_refresh_token(self) -> None:
         """Log in again and hand the new token to the known devices."""

@@ -55,13 +55,15 @@ class AmbientikaApiClient:
         try:
             # TODO: write tests
             LOGGER.debug("fetching devices.")
-            return [
-                # AmbientikaEntity(device)
-                device
-                for house in houses.unwrap()
-                for room in house.rooms
-                for device in room.devices
-            ]
+            devices = []
+            for house in houses.unwrap():
+                for room in house.rooms:
+                    for device in room.devices:
+                        # Keep the place names for the panel, which groups by house.
+                        device.house_name = house.name
+                        device.room_name = room.name
+                        devices.append(device)
+            return devices
         except UnwrapFailedError as exception:
             raise AmbientikaApiClientError("Could not fetch devices") from exception
         except Exception as exception:

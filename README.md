@@ -11,6 +11,9 @@
 > - Italian translation, named filter reset button and twilight sensor ([#142](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/142)).
 > - Local brand icons ([#137](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/137)).
 > - The climate entity no longer repeats the device name on new installs.
+> - **Sidebar panel** with every device at a glance, controls (also for all devices at once), filter reset with confirmation, temperature and humidity history, and diagnostics.
+> - Temperature and humidity sensors with long-term statistics.
+> - Changing the fan speed or humidity no longer resets Smart mode or the Dry level.
 
 <!-- **This integration will set up the following platforms.**
 
@@ -29,6 +32,26 @@ Copy the custom_components/ambientika directory of this repository as config/cus
 Restart Home Assistant
 
 Add the „Ambientika for Home Assistant“ integration via HA Settings > 'Devices and Services' > 'Integrations'
+
+## Ambientika panel
+
+After setup an **Ambientika** entry appears in the sidebar for every user:
+
+- **Overview:** one card per device with temperature, humidity, air quality, filter state, alarms, mode, fan speed and humidity target. With more than one device you can set the mode or turn all of them on or off at once.
+- **History:** temperature, humidity and air quality for the last 24 hours, 7 or 30 days. The longer ranges use Home Assistant long-term statistics.
+- **Diagnostics:** last poll, serial numbers, master/slave roles, last status and cloud errors.
+
+The panel follows the Home Assistant theme and language (English, Italian, German). It still depends on the Ambientika cloud: without internet the devices show as offline.
+
+### Developing the panel
+
+The source is in `frontend/` (React, Vite, GSAP). The built file `custom_components/ambientika/frontend/ambientika-panel.js` is committed, because HACS installs only `custom_components/ambientika`.
+
+```sh
+cd frontend
+npm ci
+npm run build   # or: npm run dev, to rebuild on every change
+```
 
 ## Configuration is done in the UI
 

@@ -80,6 +80,12 @@
           "medium": "Medio",
           "good": "Buono"
         }
+      },
+      "temperature": {
+        "name": "Temperatura"
+      },
+      "humidity": {
+        "name": "Umidità"
       }
     }
   }

@@ -1,0 +1,192 @@
+"""Sidebar panel and websocket API for the Ambientika integration."""
+
+from __future__ import annotations
+
+from enum import Enum
+from pathlib import Path
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.components import websocket_api
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.loader import async_get_integration
+
+from .const import DOMAIN, LOGGER
+from .hub import AmbientikaHub
+
+PANEL_URL_PATH = "ambientika"
+PANEL_COMPONENT = "ambientika-panel"
+STATIC_URL = "/ambientika_static"
+FRONTEND_DIR = Path(__file__).parent / "frontend"
+
+DATA_STATIC = f"{DOMAIN}_static_registered"
+DATA_WS = f"{DOMAIN}_ws_registered"
+
+# Maps (entity domain, translation key) to the role the panel uses.
+ENTITY_ROLES: dict[tuple[str, str | None], str] = {
+    ("climate", "climate"): "climate",
+    ("sensor", "temperature"): "temperature",
+    ("sensor", "humidity"): "humidity",
+    ("sensor", "air_quality"): "air_quality",
+    ("sensor", "filter_status"): "filter_status",
+    ("binary_sensor", "humidity_alarm"): "humidity_alarm",
+    ("binary_sensor", "night_alarm"): "night_alarm",
+    ("button", "filter_reset"): "filter_reset",
+}
+
+
+async def async_setup_panel(hass: HomeAssistant) -> None:
+    """Serve the panel files, register the websocket API and add the panel."""
+    # Imported here so the entity modules load without the frontend packages.
+    from homeassistant.components import frontend, panel_custom  # noqa: PLC0415
+
+    if not hass.data.get(DATA_STATIC):
+        await hass.http.async_register_static_paths(
+            [StaticPathConfig(STATIC_URL, str(FRONTEND_DIR), cache_headers=False)]
+        )
+        hass.data[DATA_STATIC] = True
+
+    if not hass.data.get(DATA_WS):
+        websocket_api.async_register_command(hass, ws_devices)
+        websocket_api.async_register_command(hass, ws_refresh)
+        hass.data[DATA_WS] = True
+
+    if PANEL_URL_PATH in hass.data.get(frontend.DATA_PANELS, {}):
+        return
+
+    integration = await async_get_integration(hass, DOMAIN)
+    await panel_custom.async_register_panel(
+        hass,
+        frontend_url_path=PANEL_URL_PATH,
+        webcomponent_name=PANEL_COMPONENT,
+        sidebar_title="Ambientika",
+        sidebar_icon="mdi:air-filter",
+        # The version busts the browser cache after an update.
+        module_url=f"{STATIC_URL}/ambientika-panel.js?v={integration.version}",
+        require_admin=False,
+        config={},
+    )
+    LOGGER.debug("Ambientika panel registered")
+
+
+@callback
+def async_remove_panel(hass: HomeAssistant) -> None:
+    """Remove the panel from the sidebar."""
+    from homeassistant.components import frontend  # noqa: PLC0415
+
+    frontend.async_remove_panel(hass, PANEL_URL_PATH, warn_if_unknown=False)
+
+
+def _enum_name(value: Any) -> Any:
+    """Return the name of an enum member, or the value unchanged."""
+    return value.name if isinstance(value, Enum) else value
+
+
+def _loaded_hubs(hass: HomeAssistant) -> list[AmbientikaHub]:
+    """Return the hubs of all loaded config entries."""
+    return list(hass.data.get(DOMAIN, {}).values())
+
+
+@callback
+def async_describe_devices(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """Describe every Ambientika device for the panel."""
+    device_registry = dr.async_get(hass)
+    entity_registry = er.async_get(hass)
+    devices: list[dict[str, Any]] = []
+
+    for hub in _loaded_hubs(hass):
+        data = hub.data or {}
+        for device in hub.devices:
+            serial = device.serial_number
+            entities: dict[str, str] = {}
+            device_id = None
+            if device_entry := device_registry.async_get_device(
+                identifiers={(DOMAIN, serial)}
+            ):
+                device_id = device_entry.id
+                for entry in er.async_entries_for_device(
+                    entity_registry, device_entry.id
+                ):
+                    role = ENTITY_ROLES.get((entry.domain, entry.translation_key))
+                    if role and not entry.disabled_by:
+                        entities[role] = entry.entity_id
+
+            status = data.get(serial)
+            last_seen = hub.last_seen.get(serial)
+            devices.append(
+                {
+                    "serial_number": serial,
+                    "device_id": device_id,
+                    "entry_id": hub.config_entry.entry_id,
+                    "name": device.name,
+                    "house": getattr(device, "house_name", None),
+                    "room": getattr(device, "room_name", None),
+                    "role": device.role,
+                    "zone_index": device.zone_index,
+                    "available": status is not None,
+                    "error": hub.device_error(serial),
+                    "last_seen": last_seen.isoformat() if last_seen else None,
+                    "status": (
+                        {key: _enum_name(value) for key, value in status.items()}
+                        if status
+                        else None
+                    ),
+                    "entities": entities,
+                }
+            )
+
+    return devices
+
+
+@callback
+def _hub_info(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """Describe the polling state of each account."""
+    hubs = []
+    for hub in _loaded_hubs(hass):
+        last = hub.last_poll
+        hubs.append(
+            {
+                "entry_id": hub.config_entry.entry_id,
+                "title": hub.config_entry.title,
+                "last_update_success": hub.last_update_success,
+                "last_update": last.isoformat() if last else None,
+                "update_interval": (
+                    hub.update_interval.total_seconds() if hub.update_interval else None
+                ),
+            }
+        )
+    return hubs
+
+
+@websocket_api.websocket_command({vol.Required("type"): "ambientika/devices"})
+@callback
+def ws_devices(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return all devices with their status and entities."""
+    connection.send_result(
+        msg["id"],
+        {"devices": async_describe_devices(hass), "accounts": _hub_info(hass)},
+    )
+
+
+@websocket_api.websocket_command({vol.Required("type"): "ambientika/refresh"})
+@websocket_api.async_response
+async def ws_refresh(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Ask every account for fresh data right away."""
+    for hub in _loaded_hubs(hass):
+        await hub.async_refresh()
+    connection.send_result(
+        msg["id"],
+        {"devices": async_describe_devices(hass), "accounts": _hub_info(hass)},
+    )

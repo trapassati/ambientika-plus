@@ -51,6 +51,12 @@
           "medium": "mittel",
           "good": "gut"
         }
+      },
+      "temperature": {
+        "name": "Temperatur"
+      },
+      "humidity": {
+        "name": "Luftfeuchtigkeit"
       }
     }
   }
