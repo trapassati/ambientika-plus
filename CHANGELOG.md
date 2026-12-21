@@ -4,6 +4,10 @@ Each `## X.Y.Z` section becomes the notes of a GitHub release: when the version
 at the top changes on `main`, the release workflow publishes it. Keep it equal
 to `version` in `custom_components/ambientika/manifest.json`.
 
+## 1.3.1
+
+- The Marketplace now shows this fork's maintainer instead of the original authors.
+
 ## 1.3.0
 
 First release of **Ambientika Plus**, an unofficial fork of [ambientika/HomeAssistant-integration-for-Ambientika](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika). The domain stays `ambientika`: it replaces the original integration in place and keeps your entities and automations. Back up Home Assistant before switching.
