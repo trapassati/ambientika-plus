@@ -134,6 +134,8 @@ npm ci
 npm run build   # or: npm run dev, to rebuild on every change
 ```
 
+To publish a release, add a `## X.Y.Z` section at the top of [CHANGELOG.md](CHANGELOG.md) and set the same `version` in `manifest.json`. When that reaches `main`, the release workflow creates the tag, the release notes and `ambientika.zip`.
+
 Contributions are welcome: see the [contribution guidelines](CONTRIBUTING.md).
 
 ## Credits
