@@ -56,7 +56,7 @@ jobs:
           cat >> notes.md <<'NOTES'
 
           ---
-          **Install or update:** in HACS, open Ambientika Plus and download this version, then restart Home Assistant. For a manual install, unzip `ambientika.zip` into `config/custom_components/ambientika`.
+          **Install or update:** in Settings > Marketplace (or HACS before 2026.11), open Ambientika Plus and install this version, then restart Home Assistant. For a manual install, unzip `ambientika.zip` into `config/custom_components/ambientika`.
           NOTES
 
       - name: "ZIP the integration"
