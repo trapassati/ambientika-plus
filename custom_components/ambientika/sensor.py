@@ -57,6 +57,7 @@ class SensorBase(AmbientikaCoordinatorEntity):
             "serial_number": self._device.serial_number,
         }
 
+
 class TemperatureSensor(SensorBase):
     """Sensor for the Air Quality status."""
 

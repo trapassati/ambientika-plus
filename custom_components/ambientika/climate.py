@@ -97,11 +97,6 @@ class AmbientikaClimate(AmbientikaCoordinatorEntity, ClimateEntity):
         }
 
     @property
-    def name(self) -> str:
-        """Return the display name of this device."""
-        return self._device.name
-
-    @property
     def supported_features(self) -> ClimateEntityFeature:
         """Returns the features supported by this device."""
         return (

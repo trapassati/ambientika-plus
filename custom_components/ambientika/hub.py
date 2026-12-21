@@ -83,12 +83,23 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
         """Fetch each known device status exactly once."""
         LOGGER.debug("Fetching Ambientika device statuses.")
         statuses: dict[str, DeviceStatus | None] = {}
+        token_refreshed = False
 
         for device in self.devices:
             serial_number = device.serial_number
 
             try:
                 result = await device.status()
+                if (
+                    isinstance(result, Failure)
+                    and _is_authentication_error(result.failure())
+                    and not token_refreshed
+                ):
+                    # The JWT issued at login is never renewed by the library:
+                    # log in again once and retry before asking for new credentials.
+                    token_refreshed = True
+                    await self._async_refresh_token()
+                    result = await device.status()
             except AmbientikaApiClientAuthenticationError as exception:
                 raise ConfigEntryAuthFailed(exception) from exception
             except AmbientikaApiClientError as exception:
@@ -121,6 +132,15 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
                     )
 
         return statuses
+
+    async def _async_refresh_token(self) -> None:
+        """Log in again and hand the new token to the known devices."""
+        LOGGER.debug("Ambientika token rejected, logging in again.")
+        fresh_devices = await self.client.async_get_data()
+        apis = {device.serial_number: device.api for device in fresh_devices}
+        for device in self.devices:
+            if (api := apis.get(device.serial_number)) is not None:
+                device.api = api
 
     def _report_missing_status(self, serial_number: str) -> None:
         """Record the expected missing-packet state without recurring errors."""

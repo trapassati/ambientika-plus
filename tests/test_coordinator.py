@@ -11,6 +11,7 @@ from returns.result import Failure, Success
 
 from homeassistant.exceptions import ConfigEntryAuthFailed
 
+from custom_components.ambientika.api import AmbientikaApiClientAuthenticationError
 from custom_components.ambientika.binary_sensor import HumidityAlarmBinarySensor
 from custom_components.ambientika.climate import AmbientikaClimate
 from custom_components.ambientika.const import LOGGER
@@ -83,7 +84,9 @@ class AmbientikaCoordinatorTest(IsolatedAsyncioTestCase):
             self.assertIs(entity.device_status, status)
             self.assertTrue(entity.available)
 
-    async def test_missing_packet_makes_entities_unavailable_without_error(self) -> None:
+    async def test_missing_packet_makes_entities_unavailable_without_error(
+        self,
+    ) -> None:
         """Treat the documented missing packet response as an offline device."""
         device = _device(
             "SERIAL-A",
@@ -151,11 +154,18 @@ class AmbientikaCoordinatorTest(IsolatedAsyncioTestCase):
         self.assertIn("HTTP 500", logs.output[0])
 
     async def test_authentication_failure_requests_reauthentication(self) -> None:
-        """Raise the Home Assistant authentication exception for HTTP 401."""
+        """Raise the Home Assistant authentication exception when login fails."""
         device = _device(
             "SERIAL-A", Failure({"status_code": 401, "data": "Unauthorized"})
         )
         hub = _hub(device)
+        hub.client = SimpleNamespace(
+            async_get_data=AsyncMock(
+                side_effect=AmbientikaApiClientAuthenticationError(
+                    "Invalid credentials"
+                )
+            )
+        )
 
         with self.assertRaises(ConfigEntryAuthFailed):
             await hub._async_update_data()
@@ -172,3 +182,43 @@ class AmbientikaCoordinatorTest(IsolatedAsyncioTestCase):
 
         device.change_mode.assert_awaited_once()
         coordinator.async_request_refresh.assert_awaited_once_with()
+
+
+class AmbientikaTokenRefreshTest(IsolatedAsyncioTestCase):
+    """Verify that an expired token triggers one new login before failing."""
+
+    async def test_expired_token_logs_in_again_and_retries(self) -> None:
+        """Retry the status request with the new token after a 401."""
+        status = _status("SERIAL-A")
+        device = _device("SERIAL-A", None)
+        device.api = "old-api"
+        device.status = AsyncMock(
+            side_effect=[Failure({"status_code": 401, "data": None}), Success(status)]
+        )
+        hub = _hub(device)
+        hub.client = SimpleNamespace(
+            async_get_data=AsyncMock(
+                return_value=[SimpleNamespace(serial_number="SERIAL-A", api="new-api")]
+            )
+        )
+
+        data = await hub._async_update_data()
+
+        self.assertEqual(data, {"SERIAL-A": status})
+        self.assertEqual(device.api, "new-api")
+        hub.client.async_get_data.assert_awaited_once()
+
+    async def test_rejected_new_login_asks_for_credentials(self) -> None:
+        """Raise ConfigEntryAuthFailed when the token is still rejected."""
+        device = _device("SERIAL-A", Failure({"status_code": 401, "data": None}))
+        device.api = "old-api"
+        hub = _hub(device)
+        hub.client = SimpleNamespace(
+            async_get_data=AsyncMock(
+                return_value=[SimpleNamespace(serial_number="SERIAL-A", api="new-api")]
+            )
+        )
+
+        with self.assertRaises(ConfigEntryAuthFailed):
+            await hub._async_update_data()
+        hub.client.async_get_data.assert_awaited_once()

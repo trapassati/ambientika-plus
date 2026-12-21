@@ -48,6 +48,7 @@ class BinarySensorBase(AmbientikaCoordinatorEntity, BinarySensorEntity):
             "serial_number": self._device.serial_number,
         }
 
+
 class HumidityAlarmBinarySensor(BinarySensorBase):
     """Humidity Alarm Binary Sensor."""
 
