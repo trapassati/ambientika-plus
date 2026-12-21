@@ -117,7 +117,15 @@ function BulkBar({ ctx, devices }: { ctx: PanelContext; devices: AmbientikaDevic
   );
 }
 
-function DeviceCard({ ctx, device }: { ctx: PanelContext; device: AmbientikaDevice }) {
+export function DeviceCard({
+  ctx,
+  device,
+  showControls = true,
+}: {
+  ctx: PanelContext;
+  device: AmbientikaDevice;
+  showControls?: boolean;
+}) {
   const { hass, t, run } = ctx;
   const state = useDeviceState(hass, device);
   const [confirming, setConfirming] = useState(false);
@@ -200,7 +208,7 @@ function DeviceCard({ ctx, device }: { ctx: PanelContext; device: AmbientikaDevi
             </span>
           </div>
 
-          <div className="ak-controls">
+          {showControls && <div className="ak-controls">
             <label className="ak-field">
               <span className="ak-label">{t.mode}</span>
               <select
@@ -239,11 +247,11 @@ function DeviceCard({ ctx, device }: { ctx: PanelContext; device: AmbientikaDevi
                 onChange={(value) => call("set_humidity", { humidity: Number(value) })}
               />
             </div>
-          </div>
+          </div>}
         </>
       )}
 
-      {device.entities.filter_reset && (
+      {showControls && device.entities.filter_reset && (
         <footer className="ak-card-footer">
           {filterBad && <span className="ak-small ak-warning-text">{t.needs_filter}</span>}
           <button

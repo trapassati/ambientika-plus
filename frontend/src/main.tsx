@@ -2,6 +2,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { App } from "./App";
 import styles from "./styles.css?inline";
 import type { Hass } from "./types";
+import "./card";
 
 /**
  * Home Assistant mounts custom panels as a web component and sets `hass`,
