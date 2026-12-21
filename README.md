@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://hacs.xyz"><img src="https://img.shields.io/badge/HACS-Custom-41BDF5?style=flat-square" alt="HACS custom repository"></a>
+  <img src="https://img.shields.io/badge/Marketplace%20%2F%20HACS-custom%20repository-41BDF5?style=flat-square" alt="Marketplace or HACS custom repository">
   <a href="https://github.com/trapassati/ambientika-plus/releases"><img src="https://img.shields.io/github/v/release/trapassati/ambientika-plus?style=flat-square" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Home%20Assistant-2025.1%2B-18BCF2?style=flat-square" alt="Home Assistant 2025.1 or newer">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/trapassati/ambientika-plus?style=flat-square" alt="MIT license"></a>
@@ -64,16 +64,19 @@ When the last poll happened and whether it worked, plus for each device its seri
 
 ## Installation
 
-### HACS (recommended)
+### Marketplace (Home Assistant 2026.11 and newer)
+
+Since 2026.11 HACS is built into Home Assistant as the **Marketplace**.
+
+1. Go to **Settings > Marketplace** and select **Add from link** in the upper-right corner.
+2. Enter `trapassati/ambientika-plus` and select **Add** (connect GitHub if asked; choose **Integration** if asked for the type).
+3. Open **Ambientika Plus**, install it and restart Home Assistant.
+
+### HACS (older versions)
 
 1. Open HACS, then the three dots menu > **Custom repositories**.
 2. Add `https://github.com/trapassati/ambientika-plus` with type **Integration**.
-3. Search for **Ambientika Plus** and download it.
-4. Restart Home Assistant.
-
-Or open the repository in HACS directly:
-
-[![Open your Home Assistant instance and open the repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=trapassati&repository=ambientika-plus&category=integration)
+3. Search for **Ambientika Plus**, download it and restart Home Assistant.
 
 ### Manual
 
@@ -88,7 +91,7 @@ Go to **Settings > Devices & services > Add integration**, search for **Ambienti
 ## Switching from the original integration
 
 1. Make a backup of Home Assistant.
-2. In HACS, remove the original **Ambientika** repository (keep the integration configured), then add this one as described above.
+2. In the Marketplace (or HACS), remove the original **Ambientika** repository, keeping the integration configured, then add this one as described above.
 3. Restart Home Assistant.
 
 Because the domain and the unique IDs are the same, your devices, entities, dashboards and automations keep working. After the restart you get the panel and two new sensors per device (temperature and humidity).
@@ -133,6 +136,8 @@ cd frontend
 npm ci
 npm run build   # or: npm run dev, to rebuild on every change
 ```
+
+To publish a release, add a `## X.Y.Z` section at the top of [CHANGELOG.md](CHANGELOG.md) and set the same `version` in `manifest.json`. When that reaches `main`, the release workflow creates the tag, the release notes and `ambientika.zip`.
 
 Contributions are welcome: see the [contribution guidelines](CONTRIBUTING.md).
 

@@ -1,28 +1,75 @@
+# Publishes a GitHub release when the version at the top of CHANGELOG.md
+# changes on main. The version is the first "## X.Y.Z" heading; if the tag
+# vX.Y.Z already exists nothing happens. It must match the version in
+# custom_components/ambientika/manifest.json.
+# The release notes are that CHANGELOG section, and ambientika.zip (the
+# integration folder) is attached for manual installs.
+# To publish again by hand: Actions > Release > Run workflow.
 name: "Release"
 
 on:
-  release:
-    types:
-      - "published"
+  push:
+    branches: ["main"]
+  workflow_dispatch:
 
-permissions: {}
+permissions:
+  contents: write
 
 jobs:
   release:
     name: "Release"
     runs-on: "ubuntu-latest"
-    permissions:
-      contents: write
     steps:
       - uses: "actions/checkout@v4"
-
-      - name: "ZIP the integration directory"
-        shell: "bash"
-        run: |
-          cd "${{ github.workspace }}/custom_components/ambientika"
-          zip ambientika.zip -r ./
-
-      - name: "Upload the ZIP file to the release"
-        uses: "softprops/action-gh-release@v2"
         with:
-          files: ${{ github.workspace }}/custom_components/ambientika/ambientika.zip
+          fetch-depth: 0
+
+      - name: "Read the version"
+        id: v
+        run: |
+          VERSION=$(grep -m1 -oP '^##\s+\K[0-9]+\.[0-9]+\.[0-9]+' CHANGELOG.md || true)
+          if [ -z "$VERSION" ]; then
+            echo "::error::No '## X.Y.Z' heading found in CHANGELOG.md"
+            exit 1
+          fi
+          MANIFEST=$(jq -r .version custom_components/ambientika/manifest.json)
+          if [ "$VERSION" != "$MANIFEST" ]; then
+            echo "::error::CHANGELOG.md says $VERSION but manifest.json says $MANIFEST"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Release v$VERSION already exists: nothing to do."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: "Release notes"
+        if: steps.v.outputs.exists == 'false'
+        run: |
+          awk -v v="${{ steps.v.outputs.version }}" '
+            $0 ~ "^## "v"([^0-9]|$)" {on=1; next}
+            on && /^## / {exit}
+            on {print}
+          ' CHANGELOG.md > notes.md
+          cat >> notes.md <<'NOTES'
+
+          ---
+          **Install or update:** in Settings > Marketplace (or HACS before 2026.11), open Ambientika Plus and install this version, then restart Home Assistant. For a manual install, unzip `ambientika.zip` into `config/custom_components/ambientika`.
+          NOTES
+
+      - name: "ZIP the integration"
+        if: steps.v.outputs.exists == 'false'
+        run: |
+          cd custom_components/ambientika
+          zip -qr "$GITHUB_WORKSPACE/ambientika.zip" . -x '__pycache__/*'
+
+      - name: "Publish the release"
+        if: steps.v.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=${{ steps.v.outputs.version }}
+          gh release create "v$V" ambientika.zip \
+            --title "v$V" --notes-file notes.md --target "$GITHUB_SHA"

@@ -1,0 +1,23 @@
+# Changelog
+
+Each `## X.Y.Z` section becomes the notes of a GitHub release: when the version
+at the top changes on `main`, the release workflow publishes it. Keep it equal
+to `version` in `custom_components/ambientika/manifest.json`.
+
+## 1.3.0
+
+First release of **Ambientika Plus**, an unofficial fork of [ambientika/HomeAssistant-integration-for-Ambientika](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika). The domain stays `ambientika`: it replaces the original integration in place and keeps your entities and automations. Back up Home Assistant before switching.
+
+### New
+- **Ambientika panel** in the sidebar: overview with controls and actions for all devices, filter reset with confirmation, 24 h / 7 day / 30 day history, diagnostics. Light and dark theme, English, Italian and German, works on phones.
+- Temperature and humidity sensors with long-term statistics.
+- Italian translation, named filter reset button, twilight sensor ([upstream #142](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/142)) and local brand icons ([upstream #137](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/137)).
+
+### Fixed
+- Ready for Home Assistant 2027: no more `CONN_CLASS_CLOUD_POLL` ([upstream #140](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/140)) or non-native climate temperature properties ([upstream #141](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/141)).
+- One shared status request per device instead of one per entity, quieter logs for offline devices ([upstream #136](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/136)).
+- Logs in again by itself when the Ambientika token expires.
+- Changing the fan speed or humidity no longer turns Smart mode into Auto or resets the Dry level.
+- Turning a device on restores its last mode instead of always Auto.
+- Rejected changes now show an error in Home Assistant.
+- New installs get `climate.<room>` instead of `climate.<room>_<room>`.
