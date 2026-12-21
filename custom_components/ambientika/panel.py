@@ -25,6 +25,7 @@ FRONTEND_DIR = Path(__file__).parent / "frontend"
 
 DATA_STATIC = f"{DOMAIN}_static_registered"
 DATA_WS = f"{DOMAIN}_ws_registered"
+DATA_CARD = f"{DOMAIN}_card_registered"
 
 # Maps (entity domain, translation key) to the role the panel uses.
 ENTITY_ROLES: dict[tuple[str, str | None], str] = {
@@ -55,18 +56,25 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         websocket_api.async_register_command(hass, ws_refresh)
         hass.data[DATA_WS] = True
 
+    integration = await async_get_integration(hass, DOMAIN)
+    # The version busts the browser cache after an update.
+    module_url = f"{STATIC_URL}/ambientika-panel.js?v={integration.version}"
+
+    if not hass.data.get(DATA_CARD):
+        # Load the module on every page so the dashboard card is available.
+        frontend.add_extra_js_url(hass, module_url)
+        hass.data[DATA_CARD] = True
+
     if PANEL_URL_PATH in hass.data.get(frontend.DATA_PANELS, {}):
         return
 
-    integration = await async_get_integration(hass, DOMAIN)
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path=PANEL_URL_PATH,
         webcomponent_name=PANEL_COMPONENT,
         sidebar_title="Ambientika",
         sidebar_icon="mdi:air-filter",
-        # The version busts the browser cache after an update.
-        module_url=f"{STATIC_URL}/ambientika-panel.js?v={integration.version}",
+        module_url=module_url,
         require_admin=False,
         config={},
     )

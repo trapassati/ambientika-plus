@@ -25,6 +25,7 @@
 ## Highlights
 
 - **A panel in the sidebar** for every user: all devices at a glance, controls, history and diagnostics.
+- **A dashboard card** for each device, with the same look, to put in the view of each room.
 - **Ready for Home Assistant 2027**: no deprecated climate or config flow APIs.
 - **One request per device** every 5 minutes, shared by all its entities, instead of one per entity.
 - **Logs in again by itself** when the Ambientika token expires.
@@ -61,6 +62,23 @@ When the last poll happened and whether it worked, plus for each device its seri
 <p align="center">
   <img src="docs/images/diagnostics.png" alt="Diagnostics with the account polling state and one row per device">
 </p>
+
+## Dashboard card
+
+Each device can also go on any dashboard, for example in the view of its room. The card is loaded automatically: in edit mode choose **Add card > Ambientika** and pick the device.
+
+<p align="center">
+  <img src="docs/images/card.png" alt="Ambientika cards in a sections dashboard, with and without controls">
+</p>
+
+```yaml
+type: custom:ambientika-card
+entity: climate.living_room   # the climate entity of the device
+name: Living room             # optional
+show_controls: true           # optional: mode, fan speed, humidity target and filter reset
+```
+
+With `show_controls: false` the card shows only the readings and the power button, which fits half a section.
 
 ## Installation
 

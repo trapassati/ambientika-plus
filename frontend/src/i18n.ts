@@ -1,6 +1,12 @@
 /** Panel strings. The language follows the Home Assistant user profile. */
 
 const en = {
+  card_pick_device: "Choose an Ambientika device",
+  card_not_found: "No Ambientika device uses {entity}",
+  card_device: "Device",
+  card_name: "Name",
+  card_name_hint: "Device name",
+  card_show_controls: "Show the controls",
   title: "Ambientika",
   tab_overview: "Overview",
   tab_history: "History",
@@ -95,6 +101,12 @@ const en = {
 type Strings = typeof en;
 
 const it: Strings = {
+  card_pick_device: "Scegli un dispositivo Ambientika",
+  card_not_found: "Nessun dispositivo Ambientika usa {entity}",
+  card_device: "Dispositivo",
+  card_name: "Nome",
+  card_name_hint: "Nome del dispositivo",
+  card_show_controls: "Mostra i comandi",
   title: "Ambientika",
   tab_overview: "Panoramica",
   tab_history: "Storico",
@@ -190,6 +202,12 @@ const it: Strings = {
 };
 
 const de: Strings = {
+  card_pick_device: "Ambientika-Gerät wählen",
+  card_not_found: "Kein Ambientika-Gerät verwendet {entity}",
+  card_device: "Gerät",
+  card_name: "Name",
+  card_name_hint: "Gerätename",
+  card_show_controls: "Bedienelemente anzeigen",
   title: "Ambientika",
   tab_overview: "Übersicht",
   tab_history: "Verlauf",

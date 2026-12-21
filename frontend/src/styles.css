@@ -254,6 +254,7 @@ select {
 }
 
 .ak-chip {
+  white-space: nowrap;
   padding: 2px 8px;
   border-radius: 999px;
   font-size: 12px;
@@ -843,5 +844,53 @@ select {
   .ak-icon-button.is-spinning .ak-icon,
   .ak-toast {
     animation: none;
+  }
+}
+
+/* Dashboard card editor */
+.ak-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ak-editor input.ak-select {
+  cursor: text;
+}
+
+.ak-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+/* Dashboard card: adapt to narrow dashboard columns */
+.ak-app.is-card {
+  container-type: inline-size;
+}
+
+@container (max-width: 340px) {
+  .ak-metrics {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .ak-row {
+    grid-template-columns: 1fr auto;
+  }
+
+  .ak-row .ak-air {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .ak-seg-option {
+    font-size: 12px;
+    padding: 0 2px;
+  }
+
+  .ak-card-footer {
+    flex-wrap: wrap;
   }
 }
