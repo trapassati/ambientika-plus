@@ -59,6 +59,7 @@ export function Diagnostics({ ctx, data }: { ctx: PanelContext; data: DevicesRes
                 <th>{t.role}</th>
                 <th>{t.last_mode}</th>
                 <th>{t.last_seen}</th>
+                <th>{t.filter_reset}</th>
                 <th>{t.error}</th>
                 <th />
               </tr>
@@ -84,6 +85,7 @@ export function Diagnostics({ ctx, data }: { ctx: PanelContext; data: DevicesRes
                       : "—"}
                   </td>
                   <td>{device.last_seen ? relativeTime(device.last_seen, hass) : t.never}</td>
+                  <td>{device.filter_reset ? relativeTime(device.filter_reset, hass) : "—"}</td>
                   <td className={device.error ? "ak-warning-text" : ""}>{errorText(device.error)}</td>
                   <td>
                     {device.device_id && (

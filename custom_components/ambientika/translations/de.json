@@ -7,12 +7,23 @@
           "username": "Benutzername",
           "password": "Passwort"
         }
+      },
+      "reauth_confirm": {
+        "title": "Erneut bei Ambientika anmelden",
+        "description": "Ambientika akzeptiert das Passwort von {username} nicht mehr. Gib das aktuelle Passwort ein.",
+        "data": {
+          "password": "Passwort"
+        }
       }
     },
     "error": {
       "auth": "Benutzername/Passwort falsch.",
       "connection": "Keine Verbindung zum Server",
       "unknown": "Unbekannter Fehler"
+    },
+    "abort": {
+      "reauth_successful": "Das Passwort wurde aktualisiert.",
+      "no_supported_devices_found": "Auf diesem Konto wurden keine Ambientika-Geräte gefunden."
     }
   },
   "entity": {
@@ -26,6 +37,9 @@
       },
       "humidity_alarm": {
         "name": "Luftfeuchte Alarm"
+      },
+      "connectivity": {
+        "name": "Verbindung"
       }
     },
     "button": {
@@ -57,6 +71,12 @@
       },
       "humidity": {
         "name": "Luftfeuchtigkeit"
+      },
+      "filter_reset": {
+        "name": "Filter zuletzt gereinigt"
+      },
+      "last_update": {
+        "name": "Letzte Aktualisierung"
       }
     }
   },

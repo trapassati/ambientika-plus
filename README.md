@@ -30,7 +30,8 @@
 - **A dashboard card** for each device, with the same look, to put in the view of each room.
 - **Ready for Home Assistant 2027**: no deprecated climate or config flow APIs.
 - **One request per device** every 5 minutes, shared by all its entities, instead of one per entity.
-- **Logs in again by itself** when the Ambientika token expires.
+- **Logs in again by itself** when the Ambientika token expires, and asks for the new password if it changes.
+- **Its own cloud client**, on Home Assistant's shared connection, that tolerates fields missing from older or newer firmware.
 - **Temperature and humidity sensors** with long-term statistics, for history graphs and automations.
 - **Translated** into English, Italian and German.
 
@@ -166,6 +167,9 @@ For each device:
 | Humidity | `sensor` | %, with long-term statistics. |
 | Air quality | `sensor` | very good, good, medium, poor, bad. |
 | Filter status | `sensor` | good, medium, bad. |
+| Filter last cleaned | `sensor` | When the filter was last reset, from Home Assistant, the app or the device. The cloud does not report this date, so it is known from the first reset after installing 1.6.0. |
+| Connection | `binary_sensor` | Diagnostic. On while the cloud has a status for the device; stays readable when the device is offline, with the reason in the `error` attribute. |
+| Last update | `sensor` | Diagnostic. When the device last sent its status. |
 | Humidity alarm | `binary_sensor` | On when the device reports too much humidity. |
 | Twilight sensor | `binary_sensor` | On at night, as detected by the device. |
 | Reset filter | `button` | Tells the device the filter was cleaned or replaced. |
@@ -175,6 +179,7 @@ Modes: Smart, Auto, Heat recovery, Night, Away, Surveillance, Timed extraction, 
 ## Good to know
 
 - Everything goes through the **Ambientika cloud**: without internet, or when the cloud is down, the devices show as unavailable. There is no local API.
+- If the Ambientika **password changes**, Home Assistant asks for the new one under Settings > Devices & services, without removing the integration. Expired sessions are renewed on their own.
 - Data is read every **5 minutes**. The refresh button in the panel asks for new data right away.
 - A **slave** device follows the master of its zone, so some changes may be overridden by the master.
 
@@ -202,6 +207,6 @@ Contributions are welcome: see the [contribution guidelines](CONTRIBUTING.md).
 
 ## Credits
 
-Based on the [original integration](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika) and on the [ambientika_py](https://pypi.org/project/ambientika/) library. It includes the fixes proposed upstream in [#136](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/136), [#137](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/137), [#140](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/140), [#141](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/141) and [#142](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/142). Icons from [Material Design Icons](https://pictogrammers.com/library/mdi/).
+Based on the [original integration](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika) and, up to 1.5.0, on the [ambientika_py](https://pypi.org/project/ambientika-py/) library. It includes the fixes proposed upstream in [#136](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/136), [#137](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/137), [#140](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/140), [#141](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/141) and [#142](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/142). Icons from [Material Design Icons](https://pictogrammers.com/library/mdi/).
 
 Not affiliated with or endorsed by Südwind or Ambientika. Released under the [MIT license](LICENSE).

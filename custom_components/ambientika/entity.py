@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ambientika_py import Device, DeviceStatus
+from .client import Device, DeviceStatus
 
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 

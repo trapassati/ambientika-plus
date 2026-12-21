@@ -9,7 +9,7 @@ References:
 
 from __future__ import annotations
 
-from ambientika_py import Device
+from .client import Device
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry

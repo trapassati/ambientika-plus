@@ -9,14 +9,15 @@ References:
 
 from __future__ import annotations
 
-from ambientika_py import Device
+from .client import Device
 
 from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.components.sensor.const import SensorDeviceClass, SensorStateClass
-from homeassistant.const import PERCENTAGE, UnitOfTemperature
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTemperature
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, AirQuality, FilterStatus
 from .entity import AmbientikaCoordinatorEntity
@@ -35,6 +36,8 @@ async def async_setup_entry(
     async_add_entities(HumiditySensor(hub, device) for device in hub.devices)
     async_add_entities(AirQualitySensor(hub, device) for device in hub.devices)
     async_add_entities(FilterStatusSensor(hub, device) for device in hub.devices)
+    async_add_entities(FilterResetSensor(hub, device) for device in hub.devices)
+    async_add_entities(LastUpdateSensor(hub, device) for device in hub.devices)
 
 
 class SensorBase(AmbientikaCoordinatorEntity, SensorEntity):
@@ -120,7 +123,8 @@ class AirQualitySensor(SensorBase):
     def native_value(self):
         """State of the sensor."""
         if self._status:
-            return AirQuality[self._status["air_quality"]].value
+            quality = AirQuality.__members__.get(self._status["air_quality"] or "")
+            return quality.value if quality else None
 
 
 class FilterStatusSensor(SensorBase):
@@ -141,4 +145,46 @@ class FilterStatusSensor(SensorBase):
     def native_value(self):
         """State of the sensor."""
         if self._status:
-            return FilterStatus[self._status["filters_status"]].value
+            status = FilterStatus.__members__.get(self._status["filters_status"] or "")
+            return status.value if status else None
+
+
+class _TimestampSensor(SensorBase):
+    """A timestamp kept by the hub, readable while the device is offline."""
+
+    _attr_has_entity_name = True
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, coordinator: AmbientikaHub, device: Device) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator, device)
+        self._attr_unique_id = f"{device.serial_number}_{self._attr_translation_key}"
+
+    @property
+    def available(self) -> bool:
+        """Follow the cloud connection only, not the device status."""
+        return CoordinatorEntity.available.fget(self)
+
+
+class FilterResetSensor(_TimestampSensor):
+    """When the filter was last cleaned (reset), as far as Home Assistant knows."""
+
+    _attr_translation_key = "filter_reset"
+    _attr_icon = "mdi:air-filter"
+
+    @property
+    def native_value(self):
+        """Return the time of the last filter reset."""
+        return self.coordinator.filter_reset.get(self._device.serial_number)
+
+
+class LastUpdateSensor(_TimestampSensor):
+    """When the device last sent its status to the cloud."""
+
+    _attr_translation_key = "last_update"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    @property
+    def native_value(self):
+        """Return the time of the last status received."""
+        return self.coordinator.last_seen.get(self._device.serial_number)

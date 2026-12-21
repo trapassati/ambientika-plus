@@ -67,6 +67,7 @@ export interface AmbientikaDevice {
   available: boolean;
   error: string | null;
   last_seen: string | null;
+  filter_reset?: string | null;
   status: DeviceStatus | null;
   entities: Partial<Record<EntityRole, string>>;
 }
