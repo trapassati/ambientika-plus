@@ -12,6 +12,7 @@ import unittest
 from homeassistant import loader
 from homeassistant.bootstrap import async_load_base_functionality
 from homeassistant.config_entries import ConfigEntries
+from homeassistant.const import MAJOR_VERSION
 from homeassistant.core import Context, CoreState, HomeAssistant, State
 from homeassistant.helpers import restore_state
 from homeassistant.setup import async_setup_component
@@ -36,11 +37,18 @@ class Units:
         for name in ("set_preset_mode", "set_fan_mode", "turn_on", "turn_off"):
             hass.services.async_register("climate", name, self._handle)
 
-    def show(self, unit, preset, fan="medium", context=None):
+    def show(self, unit, preset, fan="medium", context=None, held=None):
+        """Show a state; `held` is what the damp air protection will restore."""
+        attributes = {"preset_mode": preset, "fan_mode": fan}
+        if held:
+            attributes["held_mode"], attributes["held_fan_mode"] = held
         state = "off" if preset == "Off" else "fan_only"
-        self.hass.states.async_set(
-            unit, state, {"preset_mode": preset, "fan_mode": fan}, context=context
-        )
+        self.hass.states.async_set(unit, state, attributes, context=context)
+
+    def release(self, unit):
+        """End the damp air protection of a unit."""
+        attributes = self.hass.states.get(unit).attributes
+        self.show(unit, attributes["held_mode"], attributes["held_fan_mode"])
 
     async def _handle(self, call):
         ids = call.data["entity_id"]
@@ -48,6 +56,18 @@ class Units:
             now = self.hass.states.get(unit)
             preset, fan = now.attributes["preset_mode"], now.attributes["fan_mode"]
             self.calls.append((unit, call.service))
+            wanted = call.data.get("preset_mode")
+            if held := now.attributes.get("held_mode"):
+                held = (held, now.attributes["held_fan_mode"])
+                if call.service == "set_fan_mode":
+                    held = (held[0], call.data["fan_mode"])
+                elif call.service == "set_preset_mode" and wanted != "TimedExpulsion":
+                    held = (wanted, held[1])
+                elif call.service == "set_preset_mode":
+                    preset = wanted
+                if call.service != "turn_off":
+                    self.show(unit, preset, fan, call.context, held)
+                    continue
             if call.service == "set_fan_mode":
                 fan = call.data["fan_mode"]
                 assert fan in ("low", "medium", "high"), fan
@@ -72,7 +92,9 @@ class BlueprintTest(unittest.IsolatedAsyncioTestCase):
         text = shower.read_text()
         self.assertIn("minutes: 1\n    id: humid", text)
         shower.write_text(
-            text.replace("minutes: 1\n    id: humid", "minutes: 0\n    id: humid")
+            text.replace(
+                "minutes: 1\n    id: humid", "minutes: 0\n    id: humid"
+            ).replace("seconds: 30", "seconds: 0.02")
         )
 
         self.hass = hass = HomeAssistant(self.dir.name)
@@ -333,7 +355,7 @@ class NightTest(BlueprintTest):
         self.assert_unit(UNIT, "Night")
 
 
-class TogetherTest(BlueprintTest):
+class HelpersTest(BlueprintTest):
     async def asyncSetUp(self):
         await super().asyncSetUp()
         self.hass.states.async_set(HUMIDITY, "55")
@@ -347,6 +369,8 @@ class TogetherTest(BlueprintTest):
             ("night_mode", NightTest.inputs),
         )
 
+
+class TogetherTest(HelpersTest):
     async def test_window_opened_after_the_shower(self):
         await self.start_all()
         await self.set(HUMIDITY, "82")
@@ -374,12 +398,91 @@ class TogetherTest(BlueprintTest):
         await self.set(WINDOW, "off")
         self.assert_unit(UNIT, "Night")
 
+    # Older versions forget between iterations which units are already back.
+    @unittest.skipIf(MAJOR_VERSION < 2026, "variables in loops are not kept")
+    async def test_next_shower_while_a_unit_is_still_off(self):
+        self.units.show(OTHER, "Auto")
+        await self.start_all()
+        await self.set(HUMIDITY, "82")
+        self.units.show(UNIT, "Off", "high")
+        await self.set(HUMIDITY, "55")
+        await self.set(HUMIDITY, "82")
+        self.assert_unit(OTHER, "Expulsion")
+        await self.set(HUMIDITY, "55")
+        self.assert_unit(OTHER, "Auto", "medium")
+        self.assert_unit(UNIT, "Off")
+
     async def test_night_ends_while_the_window_is_open(self):
         await self.start_all()
         await self.set(SLEEP, "on")
         await self.set(WINDOW, "on")
         await self.set(SLEEP, "off")
         await self.set(WINDOW, "off")
+        self.assert_unit(UNIT, "Smart")
+
+
+class DampAirTest(HelpersTest):
+    """The damp air protection holds a unit back: slowed down, then stopped."""
+
+    async def test_window_turns_a_held_unit_off(self):
+        for shown in ("ManualHeatRecovery", "Off"):
+            with self.subTest(shown):
+                self.units.show(UNIT, shown, "low", held=("Smart", "medium"))
+                if not self.hass.states.get("automation.window_open"):
+                    await self.start_all()
+                await self.set(WINDOW, "on")
+                self.assert_unit(UNIT, "Off")
+                self.assertNotIn("held_mode", self.hass.states.get(UNIT).attributes)
+                await self.set(WINDOW, "off")
+                self.assert_unit(UNIT, "Smart", "medium")
+
+    async def test_shower_does_not_change_what_a_held_unit_goes_back_to(self):
+        self.units.show(UNIT, "ManualHeatRecovery", "low", held=("Smart", "medium"))
+        await self.start_all()
+        await self.set(HUMIDITY, "82")
+        self.assert_unit(UNIT, "ManualHeatRecovery", "low")
+        await self.set(HUMIDITY, "55")
+        self.units.release(UNIT)
+        await self.settle()
+        self.assert_unit(UNIT, "Smart", "medium")
+
+    async def test_held_during_the_shower(self):
+        for shown in ("ManualHeatRecovery", "Off"):
+            with self.subTest(shown):
+                self.units.show(UNIT, "Smart")
+                self.units.show(OTHER, "Auto")
+                if not self.hass.states.get("automation.after_shower"):
+                    await self.start_all()
+                await self.set(HUMIDITY, "82")
+                self.units.show(UNIT, shown, "low", held=("Expulsion", "high"))
+                await self.set(HUMIDITY, "55")
+                # The other unit does not have to wait for it.
+                self.assert_unit(OTHER, "Auto", "medium")
+                self.units.release(UNIT)
+                await self.settle()
+                self.assert_unit(UNIT, "Smart", "medium")
+
+    async def test_timed_extraction_runs_while_held(self):
+        self.units.show(UNIT, "Off", "low", held=("Smart", "medium"))
+        await self.start(
+            ("after_shower", {**ShowerTest.inputs, "boost_mode": "TimedExpulsion"})
+        )
+        await self.set(HUMIDITY, "82")
+        self.assert_unit(UNIT, "TimedExpulsion")
+        self.assert_unit(OTHER, "Off")
+        await self.set(HUMIDITY, "55")
+        self.units.release(UNIT)
+        await self.settle()
+        self.assert_unit(UNIT, "Smart", "medium")
+
+    async def test_night_begins_and_ends_while_held(self):
+        self.units.show(UNIT, "ManualHeatRecovery", "low", held=("Smart", "medium"))
+        await self.start_all()
+        await self.set(SLEEP, "on")
+        self.assertEqual(self.hass.states.get(UNIT).attributes["held_mode"], "Night")
+        await self.set(SLEEP, "off")
+        self.units.release(UNIT)
+        await self.settle()
         self.assert_unit(UNIT, "Smart")
 
 

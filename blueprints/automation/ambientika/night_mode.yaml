@@ -11,6 +11,9 @@ blueprint:
 
     - If you choose another mode during the night, your choice stays.
 
+    - It works with the damp air protection: a unit that is held back keeps the
+    change for when the protection ends.
+
     - It catches up when Home Assistant restarts: at night the units go to
     Night mode again.
 
@@ -147,9 +150,11 @@ actions:
             - conditions:
                 - condition: template
                   value_template: >-
+                    {% set held = state_attr(repeat.item, 'held_mode') %}
                     {{ is_night
-                       and states(repeat.item) not in ['off', 'unavailable', 'unknown']
-                       and not is_state_attr(repeat.item, 'preset_mode', 'Night') }}
+                       and states(repeat.item) not in ['unavailable', 'unknown']
+                       and (held or not is_state(repeat.item, 'off'))
+                       and (held or state_attr(repeat.item, 'preset_mode')) != 'Night' }}
               sequence:
                 - action: climate.set_preset_mode
                   target:
@@ -162,7 +167,8 @@ actions:
                   value_template: >-
                     {{ not is_night
                        and (just_ended or trigger.id == 'turned_on')
-                       and is_state_attr(repeat.item, 'preset_mode', 'Night') }}
+                       and (state_attr(repeat.item, 'held_mode')
+                            or state_attr(repeat.item, 'preset_mode')) == 'Night' }}
               sequence:
                 - action: climate.set_preset_mode
                   target:

@@ -71,6 +71,9 @@ blueprint:
           unit_of_measurement: "%"
     boost_mode:
       name: Mode
+      description: >-
+        Timed extraction is ended by the unit itself and is the only one that
+        also runs while the damp air protection holds the unit back.
       default: Expulsion
       selector:
         select:
@@ -83,8 +86,11 @@ blueprint:
               value: MasterSlaveFlow
             - label: Slave → master flow
               value: SlaveMasterFlow
+            - label: Timed extraction
+              value: TimedExpulsion
     boost_fan:
       name: Fan speed
+      description: Not used for timed extraction.
       default: high
       selector:
         select:
@@ -121,7 +127,8 @@ blueprint:
             - label: Heat recovery
               value: ManualHeatRecovery
 
-mode: single
+mode: parallel
+max: 10
 max_exceeded: silent
 
 trigger_variables:
@@ -165,8 +172,13 @@ conditions:
           - alias: At least one unit is running
             condition: template
             value_template: >-
-              {{ units | reject('is_state', ['off', 'unavailable', 'unknown'])
-                 | list | count > 0 }}
+              {% set ns = namespace(running=false) %}
+              {% for unit in units
+                 if states(unit) not in ['off', 'unavailable', 'unknown']
+                 or state_attr(unit, 'held_mode') %}
+                {% set ns.running = true %}
+              {% endfor %}
+              {{ ns.running }}
       - condition: and
         conditions:
           - condition: trigger
@@ -208,25 +220,37 @@ actions:
       before: >-
         {% set ns = namespace(list=[]) %}
         {% for unit in units
-           if states(unit) not in ['off', 'unavailable', 'unknown']
+           if states(unit) not in ['unavailable', 'unknown']
            and not is_state_attr(unit, 'preset_mode', boost_mode) %}
-          {% set fan = state_attr(unit, 'fan_mode') %}
-          {% set ns.list = ns.list + [{
-            'unit': unit,
-            'mode': state_attr(unit, 'preset_mode') or 'Smart',
-            'fan': {'night': 'low', 'turbo': 'high'}.get(fan, fan) or 'low',
-          }] %}
+          {% set held = state_attr(unit, 'held_mode') %}
+          {% if boost_mode == 'TimedExpulsion' and held
+                or not held and not is_state(unit, 'off') %}
+            {% set fan = state_attr(unit, 'held_fan_mode')
+               or state_attr(unit, 'fan_mode') %}
+            {% set ns.list = ns.list + [{
+              'unit': unit,
+              'mode': held or state_attr(unit, 'preset_mode') or 'Smart',
+              'fan': {'night': 'low', 'turbo': 'high'}.get(fan, fan) or 'low',
+            }] %}
+          {% endif %}
         {% endfor %}
         {{ ns.list }}
+  - condition: template
+    value_template: "{{ before | count > 0 }}"
   - repeat:
       for_each: "{{ before }}"
       sequence:
-        - action: climate.set_fan_mode
-          target:
-            entity_id: "{{ repeat.item.unit }}"
-          data:
-            fan_mode: !input boost_fan
-          continue_on_error: true
+        # The unit sets its own speed for the timed extraction.
+        - if:
+            - condition: template
+              value_template: "{{ boost_mode != 'TimedExpulsion' }}"
+          then:
+            - action: climate.set_fan_mode
+              target:
+                entity_id: "{{ repeat.item.unit }}"
+              data:
+                fan_mode: !input boost_fan
+              continue_on_error: true
         - action: climate.set_preset_mode
           target:
             entity_id: "{{ repeat.item.unit }}"
@@ -247,32 +271,63 @@ actions:
       {% endif %}
     timeout:
       minutes: !input max_minutes
-  # A unit turned off meanwhile, for example by the open window blueprint, comes
-  # back in the extra ventilation mode: wait for it, or it would stay there.
-  - alias: Wait for units that are off or offline
-    wait_template: >-
-      {{ before | map(attribute='unit')
-         | select('is_state', ['off', 'unavailable', 'unknown'])
-         | list | count == 0 }}
-    timeout:
-      hours: 12
-  - repeat:
-      for_each: "{{ before }}"
+  - variables:
+      pending: "{{ before }}"
+  # A unit that was turned off or held back meanwhile, by the open window
+  # blueprint or the damp air protection, comes back in the extra ventilation
+  # mode. Keep waiting for it, or it would stay there.
+  - alias: Put every unit back as soon as it can be
+    repeat:
       sequence:
+        - wait_template: >-
+            {% set ns = namespace(ready=false, waiting=false) %}
+            {% for item in pending %}
+              {% if states(item.unit) in ['off', 'unavailable', 'unknown']
+                    or state_attr(item.unit, 'held_mode') %}
+                {% set ns.waiting = true %}
+              {% elif is_state_attr(item.unit, 'preset_mode', boost_mode) %}
+                {% set ns.ready = true %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.ready or not ns.waiting }}
+        - repeat:
+            for_each: "{{ pending }}"
+            sequence:
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ is_state_attr(repeat.item.unit, 'preset_mode', boost_mode)
+                         and not state_attr(repeat.item.unit, 'held_mode') }}
+                then:
+                  - action: climate.set_fan_mode
+                    target:
+                      entity_id: "{{ repeat.item.unit }}"
+                    data:
+                      fan_mode: "{{ repeat.item.fan }}"
+                    continue_on_error: true
+                  - action: climate.set_preset_mode
+                    target:
+                      entity_id: "{{ repeat.item.unit }}"
+                    data:
+                      preset_mode: "{{ repeat.item.mode }}"
+                    continue_on_error: true
+        - alias: The units still to put back
+          variables:
+            pending: >-
+              {% set ns = namespace(list=[]) %}
+              {% for item in pending
+                 if states(item.unit) in ['off', 'unavailable', 'unknown']
+                 or state_attr(item.unit, 'held_mode')
+                 or is_state_attr(item.unit, 'preset_mode', boost_mode) %}
+                {% set ns.list = ns.list + [item] %}
+              {% endfor %}
+              {{ ns.list }}
         - if:
             - condition: template
-              value_template: >-
-                {{ is_state_attr(repeat.item.unit, 'preset_mode', boost_mode) }}
+              value_template: "{{ pending | count > 0 }}"
           then:
-            - action: climate.set_fan_mode
-              target:
-                entity_id: "{{ repeat.item.unit }}"
-              data:
-                fan_mode: "{{ repeat.item.fan }}"
-              continue_on_error: true
-            - action: climate.set_preset_mode
-              target:
-                entity_id: "{{ repeat.item.unit }}"
-              data:
-                preset_mode: "{{ repeat.item.mode }}"
-              continue_on_error: true
+            - delay:
+                seconds: 30
+      until:
+        - condition: template
+          value_template: "{{ pending | count == 0 }}"

@@ -9,6 +9,9 @@ blueprint:
 
     - If you turn a unit on while the window is open, it is left alone.
 
+    - A unit held back by the damp air protection is turned off too, so that it
+    does not start while the window is open.
+
     - If Home Assistant restarts while a window is open, the units come back on
     when it closes. If the window is closed during the restart itself, turn
     them on by hand.
@@ -86,8 +89,13 @@ conditions:
           - alias: At least one unit is running
             condition: template
             value_template: >-
-              {{ units | reject('is_state', ['off', 'unavailable', 'unknown'])
-                 | list | count > 0 }}
+              {% set ns = namespace(running=false) %}
+              {% for unit in units
+                 if states(unit) not in ['off', 'unavailable', 'unknown']
+                 or state_attr(unit, 'held_mode') %}
+                {% set ns.running = true %}
+              {% endfor %}
+              {{ ns.running }}
       - condition: and
         conditions:
           - condition: trigger
@@ -118,11 +126,12 @@ actions:
         {% set restart = trigger.id == 'restart' %}
         {% for unit in units
            if states(unit) not in ['unavailable', 'unknown']
-           and is_state(unit, 'off') == restart %}
-          {% set fan = state_attr(unit, 'fan_mode') %}
+           and (is_state(unit, 'off') and not state_attr(unit, 'held_mode')) == restart %}
+          {% set fan = state_attr(unit, 'held_fan_mode') or state_attr(unit, 'fan_mode') %}
           {% set ns.list = ns.list + [{
             'unit': unit,
-            'mode': '' if restart else state_attr(unit, 'preset_mode') or '',
+            'mode': '' if restart else state_attr(unit, 'held_mode')
+                    or state_attr(unit, 'preset_mode') or '',
             'fan': {'night': 'low', 'turbo': 'high'}.get(fan, fan) or 'low',
           }] %}
         {% endfor %}
@@ -131,7 +140,7 @@ actions:
       for_each: "{{ before }}"
       sequence:
         - condition: template
-          value_template: "{{ not is_state(repeat.item.unit, 'off') }}"
+          value_template: "{{ trigger.id != 'restart' }}"
         - action: climate.turn_off
           target:
             entity_id: "{{ repeat.item.unit }}"
