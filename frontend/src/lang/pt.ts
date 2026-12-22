@@ -75,7 +75,11 @@ export const pt: Strings = {
   reset_filter_confirm: "Repor o filtro de {room}? Faça-o apenas depois de o limpar ou substituir.",
   cancel: "Cancelar",
   confirm: "Repor",
-  filter_reset_done: "Reposição do filtro enviada para {room}",
+  filter_checking: "A verificar a reposição do filtro…",
+  filter_reset_confirmed: "{room} confirmou a reposição do filtro",
+  filter_reset_unconfirmed:
+    "{device} não confirmou a reposição do filtro. Tente mais tarde. Se for um slave, reponha também o filtro do master da sua zona.",
+  firmware: "Firmware",
   action_failed: "A ação falhou: {error}",
   all_devices: "Todos os dispositivos",
   apply_to_all: "Aplicar a todos",

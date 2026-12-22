@@ -4,6 +4,15 @@ Each `## X.Y.Z` section becomes the notes of a GitHub release: when the version
 at the top changes on `main`, the release workflow publishes it. Keep it equal
 to `version` in `custom_components/ambientika/manifest.json`.
 
+## 1.10.0
+
+### New
+- **The filter reset is checked**: the cloud accepts a reset without saying whether the device carried it out, so the integration now reads the status again for about half a minute. The alert goes away and the cleaning date is recorded only once the device reports a good filter. Otherwise the panel, the card and the repair say that the reset was not confirmed. A new diagnostic sensor, **Filter reset status**, shows the outcome.
+- **Firmware versions** of the controller and the radio module in the Diagnostics tab, and on the device page of Home Assistant, for devices whose versions the cloud reports. They are read again every six hours.
+
+### Changed
+- Pressing **Reset filter** from an automation now waits for the check, and fails if the device does not confirm the reset.
+
 ## 1.9.0
 
 ### New

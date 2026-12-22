@@ -147,6 +147,15 @@
       },
       "humidity_avg": {
         "name": "Humidité (moyenne)"
+      },
+      "filter_reset_status": {
+        "name": "État de la réinitialisation du filtre",
+        "state": {
+          "idle": "Prêt",
+          "running": "En cours",
+          "confirmed": "Confirmé",
+          "unconfirmed": "Non confirmé"
+        }
       }
     },
     "select": {
@@ -177,7 +186,8 @@
         },
         "abort": {
           "not_loaded": "L'intégration Ambientika n'est pas chargée.",
-          "reset_failed": "Ambientika n'a pas accepté la réinitialisation du filtre. Réessayez plus tard."
+          "reset_failed": "Ambientika n'a pas accepté la réinitialisation du filtre. Réessayez plus tard.",
+          "reset_unconfirmed": "{device} n'a pas confirmé la réinitialisation du filtre. Réessayez plus tard. Si c'est un slave, réinitialisez aussi le filtre du master de sa zone."
         }
       }
     },
@@ -188,6 +198,11 @@
     "cloud_alert": {
       "title": "Le cloud Ambientika ne répond pas",
       "description": "Le cloud Ambientika ne répond pas depuis {minutes} minutes : aucun appareil ne peut être lu ni commandé. Ce message disparaît quand le cloud répond à nouveau."
+    }
+  },
+  "exceptions": {
+    "filter_reset_unconfirmed": {
+      "message": "{device} n'a pas confirmé la réinitialisation du filtre. Réessayez plus tard. Si c'est un slave, réinitialisez aussi le filtre du master de sa zone."
     }
   }
 }

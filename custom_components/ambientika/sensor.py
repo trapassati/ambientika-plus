@@ -20,8 +20,8 @@ from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTemperature
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, AirQuality, FilterStatus
-from .entity import AmbientikaCoordinatorEntity
-from .hub import AmbientikaHub
+from .entity import AmbientikaCoordinatorEntity, device_info
+from .hub import AmbientikaHub, FilterResetState
 
 
 async def async_setup_entry(
@@ -42,6 +42,7 @@ async def async_setup_entry(
     async_add_entities(AirQualitySensor(hub, device) for device in hub.devices)
     async_add_entities(FilterStatusSensor(hub, device) for device in hub.devices)
     async_add_entities(FilterResetSensor(hub, device) for device in hub.devices)
+    async_add_entities(FilterResetStatusSensor(hub, device) for device in hub.devices)
     async_add_entities(LastUpdateSensor(hub, device) for device in hub.devices)
 
 
@@ -57,15 +58,8 @@ class SensorBase(AmbientikaCoordinatorEntity, SensorEntity):
 
     @property
     def device_info(self):
-        # TODO: move this to a common base class shared with climate.py
         """Return information to link this entity with the correct device."""
-        return {
-            "identifiers": {(DOMAIN, self._device.serial_number)},
-            "name": self._device.name,
-            "manufacturer": "SUEDWIND",
-            "model": "Ambientika",
-            "serial_number": self._device.serial_number,
-        }
+        return device_info(self._device)
 
 
 class TemperatureSensor(SensorBase):
@@ -207,6 +201,34 @@ class FilterResetSensor(_TimestampSensor):
     def native_value(self):
         """Return the time of the last filter reset."""
         return self.coordinator.filter_reset.get(self._device.serial_number)
+
+
+class FilterResetStatusSensor(SensorBase):
+    """Whether the device carried out the last filter reset."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "filter_reset_status"
+    _attr_icon = "mdi:air-filter"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_options = [state.value for state in FilterResetState]
+
+    def __init__(self, coordinator: AmbientikaHub, device: Device) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator, device)
+        self._attr_unique_id = f"{device.serial_number}_filter_reset_status"
+
+    @property
+    def available(self) -> bool:
+        """Follow the cloud connection only, not the device status."""
+        return CoordinatorEntity.available.fget(self)
+
+    @property
+    def native_value(self) -> str:
+        """Return the state of the last reset since Home Assistant started."""
+        return self.coordinator.filter_reset_state.get(
+            self._device.serial_number, FilterResetState.IDLE
+        ).value
 
 
 class LastUpdateSensor(_TimestampSensor):

@@ -38,7 +38,8 @@ export type EntityRole =
   | "humidity_alarm"
   | "night_alarm"
   | "damp_air"
-  | "filter_reset";
+  | "filter_reset"
+  | "filter_reset_status";
 
 export interface DeviceStatus {
   operating_mode: string;
@@ -69,6 +70,8 @@ export interface AmbientikaDevice {
   error: string | null;
   last_seen: string | null;
   filter_reset?: string | null;
+  filter_reset_state?: "idle" | "running" | "confirmed" | "unconfirmed";
+  firmware?: { controller: string | null; radio: string | null; radio_at: string | null };
   status: DeviceStatus | null;
   entities: Partial<Record<EntityRole, string>>;
 }

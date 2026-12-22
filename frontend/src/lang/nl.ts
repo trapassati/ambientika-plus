@@ -75,7 +75,11 @@ export const nl: Strings = {
   reset_filter_confirm: "Het filter van {room} resetten? Doe dit alleen na het schoonmaken of vervangen.",
   cancel: "Annuleren",
   confirm: "Resetten",
-  filter_reset_done: "Filterreset verstuurd naar {room}",
+  filter_checking: "Filterreset controleren…",
+  filter_reset_confirmed: "{room} heeft de filterreset bevestigd",
+  filter_reset_unconfirmed:
+    "{device} heeft de filterreset niet bevestigd. Probeer het later opnieuw. Is het een slave, reset dan ook het filter van de master van zijn zone.",
+  firmware: "Firmware",
   action_failed: "Actie mislukt: {error}",
   all_devices: "Alle apparaten",
   apply_to_all: "Op alle toepassen",

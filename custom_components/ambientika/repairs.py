@@ -35,7 +35,14 @@ class FilterResetRepairFlow(RepairsFlow):
                 return self.async_abort(reason="not_loaded")
             try:
                 await hub.async_reset_filter(self._data["serial_number"])
-            except HomeAssistantError:
+            except HomeAssistantError as error:
+                if error.translation_key == "filter_reset_unconfirmed":
+                    return self.async_abort(
+                        reason="reset_unconfirmed",
+                        description_placeholders={
+                            "device": self._data.get("device", "")
+                        },
+                    )
                 return self.async_abort(reason="reset_failed")
             return self.async_create_entry(data={})
 

@@ -81,6 +81,14 @@ class LightSensorLevel(IntEnum):
     Medium = 3
 
 
+class Firmware(TypedDict):
+    """The firmware versions of a device, None where the cloud has none."""
+
+    controller: str | None
+    radio: str | None
+    radio_at: str | None
+
+
 class DeviceStatus(TypedDict, total=False):
     """A status packet published by the device. Any field can be None."""
 
@@ -147,6 +155,38 @@ def parse_status(data: dict[str, Any]) -> DeviceStatus:
         "device_type": data.get("deviceType"),
         "device_serial_number": data.get("deviceSerialNumber"),
     }
+
+
+def parse_firmware(*sources: dict[str, Any]) -> Firmware:
+    """Read the firmware versions, each from the first source that has it."""
+
+    def first(key: str) -> str | None:
+        for source in sources:
+            if (value := source.get(key)) not in (None, ""):
+                return str(value)
+        return None
+
+    return {
+        "controller": first("microFwVersion"),
+        "radio": first("radioFwVersion"),
+        "radio_at": first("radioAtCommandsFwVersion"),
+    }
+
+
+def _devices_by_serial(data: Any) -> dict[str, dict[str, Any]]:
+    """Return every device nested in the house list (zones, rooms, or direct)."""
+    if isinstance(data, list):
+        children = data
+    elif isinstance(data, dict):
+        if data.get("serialNumber"):
+            return {data["serialNumber"]: data}
+        children = list(data.values())
+    else:
+        return {}
+    found: dict[str, dict[str, Any]] = {}
+    for child in children:
+        found |= _devices_by_serial(child)
+    return found
 
 
 async def _body(response: aiohttp.ClientResponse) -> Any:
@@ -263,6 +303,8 @@ class AmbientikaClient:
                 )
                 continue
             info = house.unwrap()
+            # Some fields, such as the firmware, may only be in the house list.
+            listed = _devices_by_serial(summary)
             for room in info.get("rooms") or []:
                 for data in room.get("devices") or []:
                     devices.append(
@@ -271,6 +313,7 @@ class AmbientikaClient:
                             self,
                             house_name=info.get("name"),
                             room_name=room.get("name"),
+                            listed=listed.get(data["serialNumber"]),
                         )
                     )
         return devices
@@ -285,8 +328,12 @@ class Device:
         api: AmbientikaClient,
         house_name: str | None = None,
         room_name: str | None = None,
+        listed: dict[str, Any] | None = None,
     ) -> None:
-        """Initialize a device from the house information."""
+        """Initialize a device from the house information.
+
+        `listed` is the same device in the list of houses.
+        """
         self.api = api
         self.id = data.get("id")
         self.device_type = data.get("deviceType")
@@ -298,6 +345,7 @@ class Device:
         self.room_id = data.get("roomId")
         self.house_name = house_name
         self.room_name = room_name
+        self.firmware = parse_firmware(data, listed or {})
 
     async def status(self) -> Result[DeviceStatus, HttpError]:
         """Read the latest status packet of the device."""

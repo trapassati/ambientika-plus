@@ -3,15 +3,30 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 
 from .client import Device, DeviceStatus
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import callback
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .hub import AmbientikaHub
+from .const import DOMAIN
+from .hub import AmbientikaHub, firmware_version
+
+
+def device_info(device: Any) -> DeviceInfo:
+    """Return the information that links an entity with its device."""
+    return DeviceInfo(
+        identifiers={(DOMAIN, device.serial_number)},
+        name=device.name,
+        manufacturer="SUEDWIND",
+        model="Ambientika",
+        serial_number=device.serial_number,
+        sw_version=firmware_version(device),
+    )
 
 
 class AmbientikaCoordinatorEntity(CoordinatorEntity[AmbientikaHub]):

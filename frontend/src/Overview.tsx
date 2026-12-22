@@ -129,9 +129,10 @@ export function DeviceCard({
   device: AmbientikaDevice;
   showControls?: boolean;
 }) {
-  const { hass, t, run } = ctx;
+  const { hass, t, run, notify } = ctx;
   const state = useDeviceState(hass, device);
   const [confirming, setConfirming] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const airRef = useRef<HTMLDivElement>(null);
   const climate = device.entities.climate;
   const room = device.name;
@@ -143,6 +144,7 @@ export function DeviceCard({
 
   const airIndex = state.airQuality ? AIR_LEVELS.indexOf(state.airQuality) : -1;
   const filterBad = state.filterStatus === "bad";
+  const filterChecking = resetting || device.filter_reset_state === "running";
   const isSlave = isSlaveDevice(device);
   const language = hass.locale?.language ?? hass.language;
   const speed = state.isOn ? (state.fanMode ? t.fan[state.fanMode] ?? state.fanMode : "—") : t.off;
@@ -288,10 +290,18 @@ export function DeviceCard({
 
       {showControls && device.entities.filter_reset && (
         <footer className="ak-card-footer">
-          {filterBad && <span className="ak-small ak-warning-text">{t.needs_filter}</span>}
+          {filterChecking ? (
+            <span className="ak-small ak-muted" role="status">{t.filter_checking}</span>
+          ) : device.filter_reset_state === "unconfirmed" && state.filterStatus !== "good" ? (
+            <span className="ak-small ak-warning-text">
+              {format(t.filter_reset_unconfirmed, { device: room })}
+            </span>
+          ) : (
+            filterBad && <span className="ak-small ak-warning-text">{t.needs_filter}</span>
+          )}
           <button
             className={`ak-button is-small${filterBad ? " is-primary" : ""}`}
-            disabled={!state.online}
+            disabled={!state.online || filterChecking}
             onClick={() => setConfirming(true)}
           >
             {t.reset_filter}
@@ -307,11 +317,18 @@ export function DeviceCard({
           onCancel={() => setConfirming(false)}
           onConfirm={() => {
             setConfirming(false);
-            run(
-              () =>
-                hass.callService("button", "press", {}, { entity_id: device.entities.filter_reset! }),
-              format(t.filter_reset_done, { room }),
-            );
+            setResetting(true);
+            // Answers once the device has confirmed the reset, or after about half a minute.
+            run(async () => {
+              try {
+                await hass.callService("button", "press", {}, { entity_id: device.entities.filter_reset! });
+              } catch (err) {
+                if ((err as { translation_key?: string })?.translation_key !== "filter_reset_unconfirmed") throw err;
+                notify(format(t.filter_reset_unconfirmed, { device: room }), "error");
+                return;
+              }
+              notify(format(t.filter_reset_confirmed, { room }));
+            }).finally(() => setResetting(false));
           }}
         />
       )}

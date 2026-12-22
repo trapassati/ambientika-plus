@@ -147,6 +147,15 @@
       },
       "humidity_avg": {
         "name": "Luchtvochtigheid (gemiddeld)"
+      },
+      "filter_reset_status": {
+        "name": "Status filterreset",
+        "state": {
+          "idle": "Gereed",
+          "running": "Bezig",
+          "confirmed": "Bevestigd",
+          "unconfirmed": "Niet bevestigd"
+        }
       }
     },
     "select": {
@@ -177,7 +186,8 @@
         },
         "abort": {
           "not_loaded": "De Ambientika-integratie is niet geladen.",
-          "reset_failed": "Ambientika heeft de filterreset niet geaccepteerd. Probeer het later opnieuw."
+          "reset_failed": "Ambientika heeft de filterreset niet geaccepteerd. Probeer het later opnieuw.",
+          "reset_unconfirmed": "{device} heeft de filterreset niet bevestigd. Probeer het later opnieuw. Is het een slave, reset dan ook het filter van de master van zijn zone."
         }
       }
     },
@@ -188,6 +198,11 @@
     "cloud_alert": {
       "title": "De Ambientika-cloud reageert niet",
       "description": "De Ambientika-cloud reageert al {minutes} minuten niet, dus geen enkel apparaat kan worden uitgelezen of bediend. Deze melding verdwijnt zodra de cloud weer reageert."
+    }
+  },
+  "exceptions": {
+    "filter_reset_unconfirmed": {
+      "message": "{device} heeft de filterreset niet bevestigd. Probeer het later opnieuw. Is het een slave, reset dan ook het filter van de master van zijn zone."
     }
   }
 }

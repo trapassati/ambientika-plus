@@ -35,7 +35,7 @@ from .const import (
     # ORDERED_NAMED_FAN_SPEEDS,
     # ORDERED_NAMED_HUMIDITY_LEVELS,
 )
-from .entity import AmbientikaCoordinatorEntity
+from .entity import AmbientikaCoordinatorEntity, device_info
 from .hub import AmbientikaHub
 
 FAN_SPEED_AMBIENTIKA_TO_HVAC = {
@@ -94,15 +94,8 @@ class AmbientikaClimate(AmbientikaCoordinatorEntity, ClimateEntity):
 
     @property
     def device_info(self) -> dict:
-        # TODO: move this to a common base class shared with sensor.py
         """Return the device information."""
-        return {
-            "identifiers": {(DOMAIN, self._device.serial_number)},
-            "name": self._device.name,
-            "manufacturer": "SUEDWIND",
-            "model": "Ambientika",
-            "serial_number": self._device.serial_number,
-        }
+        return device_info(self._device)
 
     @property
     def supported_features(self) -> ClimateEntityFeature:
