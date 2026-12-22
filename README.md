@@ -28,13 +28,14 @@
 - **Schedules**: change mode, fan speed and humidity at set times and days, from the panel.
 - **Ready-made automations**: off while a window is open, more ventilation after a shower, night mode.
 - **Alerts** when a filter needs cleaning, a device goes offline or the cloud stops answering.
+- **Damp air protection**: holds the ventilation back while the outdoor air is damper than the indoor air.
 - **A dashboard card** for each device, with the same look, to put in the view of each room.
 - **Ready for Home Assistant 2027**: no deprecated climate or config flow APIs.
 - **One request per device** every 30 seconds, shared by all its entities, instead of one per entity.
 - **Logs in again by itself** when the Ambientika token expires, and asks for the new password if it changes.
 - **Its own cloud client**, on Home Assistant's shared connection, that tolerates fields missing from older or newer firmware.
 - **Temperature and humidity sensors** with long-term statistics, for history graphs and automations.
-- **Translated** into English, Italian and German.
+- **Translated** into Czech, Danish, Dutch, English, French, German, Italian, Polish, Portuguese, Spanish and Swedish.
 
 ## The panel
 
@@ -105,6 +106,26 @@ actions:
       title: Ambientika
       message: "{{ trigger.event.data.type }} {{ trigger.event.data.device or '' }}"
 ```
+
+## Damp air protection
+
+On a muggy day ventilation brings water into the house. With this protection a device stops, or slows down, while the outdoor air holds more water than the air in the room, and goes back to its previous mode afterwards.
+
+It is off until you tell it where to read the outdoor air. Under **Settings > Devices & services > Ambientika**, select **Configure** (the gear) and choose:
+
+- an outdoor **temperature** and **humidity** sensor, from any integration, and/or a **weather** service, which is used when the sensors do not answer;
+- what to do: **stop** the device, or **slow it down** (heat recovery at low speed; a device in Night mode is left as it is);
+- the **minimum difference**, 1 g/m³ by default.
+
+How it works:
+
+- It compares the grams of water per cubic metre at room temperature, not the relative humidity: 97 % at 5 °C is dry air once it is warmed up. In winter it therefore rarely acts.
+- The indoor side is the 30 minute average of the device's own sensor. The protection starts at the minimum difference and ends when the outdoor air is no longer damper.
+- **If you turn a held back device on, or change its mode**, from Home Assistant or the Ambientika app, it keeps running until the outdoor air is dry again.
+- **Automations and schedules** do not get round it: what they set takes effect when the protection ends. Commands that reach Home Assistant without a user, for example from HomeKit, count as automations. Timed extraction always runs.
+- While a device is held back, its climate entity has the attribute `held_mode`, the mode it goes back to, and `held_fan_mode` if the fan speed is restored too. Automations that save and restore a mode should use these.
+- If there is no outdoor reading for 30 minutes, the devices ventilate again.
+- Slave devices follow their master, so only masters are controlled.
 
 ## Dashboard card
 
@@ -190,6 +211,8 @@ For each device:
 | Humidity alarm | `binary_sensor` | On when the device reports too much humidity. |
 | Twilight sensor | `binary_sensor` | On at night, as detected by the device. |
 | Twilight sensor sensitivity | `select` | Off, low, high. Only on devices whose firmware reports it. |
+| Damp air protection | `switch` | Leaves this device out of the [damp air protection](#damp-air-protection) when off. Only with an outdoor source configured, not on slaves. |
+| Damp air protection active | `binary_sensor` | On while the device is held back. Attributes: `indoor_water` and `outdoor_water` in g/m³, `overridden` when you chose to ventilate anyway. |
 | Reset filter | `button` | Tells the device the filter was cleaned or replaced. |
 
 Modes: Smart, Auto, Heat recovery, Night, Away, Surveillance, Timed extraction, Extraction, Intake, Master → slave flow, Slave → master flow, Off. Turning a device on restores the mode it had before it was switched off.
@@ -225,6 +248,6 @@ Contributions are welcome: see the [contribution guidelines](CONTRIBUTING.md).
 
 ## Credits
 
-Based on the [original integration](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika) and, up to 1.5.0, on the [ambientika_py](https://pypi.org/project/ambientika-py/) library. It includes the fixes proposed upstream in [#136](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/136), [#137](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/137), [#140](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/140), [#141](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/141) and [#142](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/142). Version 1.7.0 takes over ideas and the entity migration approach of the [manufacturer's integration](https://github.com/ambientika-eu/HomeAssistant-integration-for-Ambientika) (MIT, Südwind GmbH). Icons from [Material Design Icons](https://pictogrammers.com/library/mdi/).
+Based on the [original integration](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika) and, up to 1.5.0, on the [ambientika_py](https://pypi.org/project/ambientika-py/) library. It includes the fixes proposed upstream in [#136](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/136), [#137](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/137), [#140](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/140), [#141](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/141) and [#142](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/142). Version 1.7.0 takes over ideas and the entity migration approach of the [manufacturer's integration](https://github.com/ambientika-eu/HomeAssistant-integration-for-Ambientika) (MIT, Südwind GmbH), and 1.9.0 the texts both have in common in eight of its languages. Icons from [Material Design Icons](https://pictogrammers.com/library/mdi/).
 
 Not affiliated with or endorsed by Südwind or Ambientika. Released under the [MIT license](LICENSE).

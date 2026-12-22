@@ -26,6 +26,36 @@
       "no_supported_devices_found": "Nessun dispositivo Ambientika trovato su questo account."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Protezione dall'aria umida",
+        "description": "La ventilazione viene frenata quando l'aria esterna contiene più acqua di quella interna, poi torna alla modalità di prima. Scegli un sensore esterno di temperatura e uno di umidità, un servizio meteo, o entrambi: il meteo viene usato quando i sensori non rispondono. Lascia vuoti tutti e tre i campi per disattivare la protezione.",
+        "data": {
+          "outdoor_temperature": "Temperatura esterna",
+          "outdoor_humidity": "Umidità esterna",
+          "weather": "Meteo",
+          "damp_air_action": "Quando fuori l'aria è più umida",
+          "damp_air_margin": "Differenza minima"
+        },
+        "data_description": {
+          "damp_air_action": "Per rallentare si usa il recupero di calore a velocità bassa.",
+          "damp_air_margin": "Quanta acqua in più deve contenere l'aria esterna, per metro cubo, prima che la protezione intervenga."
+        }
+      }
+    },
+    "error": {
+      "both_sensors": "Scegli sia il sensore di temperatura sia quello di umidità, oppure nessuno dei due."
+    }
+  },
+  "selector": {
+    "damp_air_action": {
+      "options": {
+        "stop": "Ferma l'unità",
+        "reduce": "Rallentala"
+      }
+    }
+  },
   "entity": {
     "binary_sensor": {
       "night_alarm": {
@@ -40,6 +70,9 @@
       },
       "connectivity": {
         "name": "Connessione"
+      },
+      "damp_air_protection": {
+        "name": "Protezione dall'aria umida attiva"
       }
     },
     "button": {
@@ -124,6 +157,11 @@
           "low": "Bassa",
           "high": "Alta"
         }
+      }
+    },
+    "switch": {
+      "damp_air_protection": {
+        "name": "Protezione dall'aria umida"
       }
     }
   },

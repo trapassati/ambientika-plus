@@ -26,6 +26,36 @@
       "no_supported_devices_found": "No Ambientika devices were found on this account."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Damp air protection",
+        "description": "Ventilation is held back while the outdoor air holds more water than the indoor air, and goes back to its previous mode afterwards. Choose an outdoor temperature and humidity sensor, a weather service, or both: the weather is used when the sensors do not answer. Leave all three empty to turn the protection off.",
+        "data": {
+          "outdoor_temperature": "Outdoor temperature",
+          "outdoor_humidity": "Outdoor humidity",
+          "weather": "Weather",
+          "damp_air_action": "When the outdoor air is damper",
+          "damp_air_margin": "Minimum difference"
+        },
+        "data_description": {
+          "damp_air_action": "Slowing down uses heat recovery at low speed.",
+          "damp_air_margin": "How much more water the outdoor air must hold, per cubic metre, before the protection starts."
+        }
+      }
+    },
+    "error": {
+      "both_sensors": "Choose both the temperature and the humidity sensor, or neither."
+    }
+  },
+  "selector": {
+    "damp_air_action": {
+      "options": {
+        "stop": "Stop the device",
+        "reduce": "Slow it down"
+      }
+    }
+  },
   "entity": {
     "binary_sensor": {
       "night_alarm": {
@@ -40,6 +70,9 @@
       },
       "connectivity": {
         "name": "Connection"
+      },
+      "damp_air_protection": {
+        "name": "Damp air protection active"
       }
     },
     "button": {
@@ -105,6 +138,11 @@
             }
           }
         }
+      }
+    },
+    "switch": {
+      "damp_air_protection": {
+        "name": "Damp air protection"
       }
     }
   },

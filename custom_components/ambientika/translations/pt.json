@@ -1,0 +1,193 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Se precisar de ajuda com a configuração, consulte a [documentação]({documentation_url}).",
+        "data": {
+          "username": "Nome de utilizador",
+          "password": "Palavra-passe"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Inicie sessão novamente no Ambientika",
+        "description": "O Ambientika já não aceita a palavra-passe de {username}. Introduza a palavra-passe atual.",
+        "data": {
+          "password": "Palavra-passe"
+        }
+      }
+    },
+    "error": {
+      "auth": "Nome de utilizador ou palavra-passe incorretos.",
+      "connection": "Não foi possível ligar ao servidor.",
+      "unknown": "Ocorreu um erro desconhecido."
+    },
+    "abort": {
+      "reauth_successful": "A palavra-passe foi atualizada.",
+      "no_supported_devices_found": "Não foram encontrados dispositivos nesta conta Ambientika. Configure-os primeiro na aplicação Ambientika."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Proteção contra ar húmido",
+        "description": "A ventilação é travada enquanto o ar exterior contém mais água do que o interior e depois volta ao modo anterior. Escolha um sensor exterior de temperatura e um de humidade, um serviço de meteorologia, ou ambos: a meteorologia é usada quando os sensores não respondem. Deixe os três campos vazios para desativar a proteção.",
+        "data": {
+          "outdoor_temperature": "Temperatura exterior",
+          "outdoor_humidity": "Humidade exterior",
+          "weather": "Meteorologia",
+          "damp_air_action": "Quando o ar exterior é mais húmido",
+          "damp_air_margin": "Diferença mínima"
+        },
+        "data_description": {
+          "damp_air_action": "Para abrandar é usada a recuperação de calor a velocidade baixa.",
+          "damp_air_margin": "Quanta água a mais o ar exterior tem de conter, por metro cúbico, antes de a proteção atuar."
+        }
+      }
+    },
+    "error": {
+      "both_sensors": "Escolha tanto o sensor de temperatura como o de humidade, ou nenhum."
+    }
+  },
+  "selector": {
+    "damp_air_action": {
+      "options": {
+        "stop": "Parar o dispositivo",
+        "reduce": "Abrandá-lo"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "night_alarm": {
+        "name": "Sensor crepuscular",
+        "state": {
+          "on": "Noite",
+          "off": "Dia"
+        }
+      },
+      "humidity_alarm": {
+        "name": "Alarme de humidade"
+      },
+      "connectivity": {
+        "name": "Ligação"
+      },
+      "damp_air_protection": {
+        "name": "Proteção contra ar húmido ativa"
+      }
+    },
+    "button": {
+      "filter_reset": {
+        "name": "Repor filtro"
+      }
+    },
+    "climate": {
+      "climate": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "smart": "Smart",
+              "auto": "Auto",
+              "manual_heat_recovery": "Manual com recuperação de calor",
+              "night": "Noite",
+              "away_home": "Ausente",
+              "surveillance": "Vigilância",
+              "timed_expulsion": "Extração temporizada",
+              "expulsion": "Extração",
+              "intake": "Insuflação",
+              "master_slave_flow": "Fluxo de Master para Slave",
+              "slave_master_flow": "Fluxo de Slave para Master",
+              "off": "Desligado"
+            }
+          },
+          "fan_mode": {
+            "state": {
+              "low": "Baixa",
+              "medium": "Média",
+              "high": "Alta",
+              "night": "Noite",
+              "turbo": "Turbo"
+            }
+          }
+        }
+      }
+    },
+    "sensor": {
+      "air_quality": {
+        "name": "Qualidade do ar",
+        "state": {
+          "very_good": "Muito boa",
+          "good": "Boa",
+          "medium": "Média",
+          "poor": "Fraca",
+          "bad": "Má"
+        }
+      },
+      "filter_status": {
+        "name": "Estado do filtro",
+        "state": {
+          "bad": "Mau",
+          "medium": "Médio",
+          "good": "Bom"
+        }
+      },
+      "temperature": {
+        "name": "Temperatura"
+      },
+      "humidity": {
+        "name": "Humidade"
+      },
+      "filter_reset": {
+        "name": "Última limpeza do filtro"
+      },
+      "last_update": {
+        "name": "Última atualização"
+      },
+      "temperature_avg": {
+        "name": "Temperatura (média)"
+      },
+      "humidity_avg": {
+        "name": "Humidade (média)"
+      }
+    },
+    "select": {
+      "light_sensor_level": {
+        "name": "Sensibilidade do sensor crepuscular",
+        "state": {
+          "off": "Desligado",
+          "low": "Baixa",
+          "high": "Alta"
+        }
+      }
+    },
+    "switch": {
+      "damp_air_protection": {
+        "name": "Proteção contra ar húmido"
+      }
+    }
+  },
+  "issues": {
+    "filter_alert": {
+      "title": "{device}: limpe o filtro",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Filtro de {device}",
+            "description": "O Ambientika indica que o filtro de {device} precisa de limpeza. Limpe-o ou substitua-o e depois prima Submeter para repor o contador do filtro."
+          }
+        },
+        "abort": {
+          "not_loaded": "A integração Ambientika não está carregada.",
+          "reset_failed": "O Ambientika não aceitou a reposição do filtro. Tente mais tarde."
+        }
+      }
+    },
+    "offline_alert": {
+      "title": "{device} está offline",
+      "description": "{device} não envia o seu estado para a nuvem Ambientika há mais de 30 minutos. Verifique se tem alimentação e está ligado ao Wi-Fi. Este aviso desaparece quando voltar a comunicar."
+    },
+    "cloud_alert": {
+      "title": "A nuvem Ambientika não responde",
+      "description": "A nuvem Ambientika não responde há {minutes} minutos, por isso nenhum dispositivo pode ser lido ou controlado. Este aviso desaparece quando a nuvem voltar a responder."
+    }
+  }
+}

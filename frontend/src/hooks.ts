@@ -102,6 +102,13 @@ export function useDeviceState(hass: Hass, device: AmbientikaDevice) {
       : entity("filter_status")!.state,
     humidityAlarm: entity("humidity_alarm")?.state === "on",
     night: entity("night_alarm")?.state === "on",
+    dampAir:
+      entity("damp_air")?.state === "on"
+        ? {
+            indoor: number(entity("damp_air")!.attributes.indoor_water),
+            outdoor: number(entity("damp_air")!.attributes.outdoor_water),
+          }
+        : null,
   };
 }
 

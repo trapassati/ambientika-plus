@@ -524,6 +524,14 @@ select {
   color: var(--ak-text);
 }
 
+.ak-flag.is-info {
+  background: color-mix(in srgb, var(--ak-hum) 18%, transparent);
+}
+
+.ak-flag.is-info .ak-icon {
+  color: var(--ak-hum);
+}
+
 .ak-flag.is-warning .ak-icon {
   color: var(--ak-warn);
 }

@@ -4,6 +4,12 @@ Each `## X.Y.Z` section becomes the notes of a GitHub release: when the version
 at the top changes on `main`, the release workflow publishes it. Keep it equal
 to `version` in `custom_components/ambientika/manifest.json`.
 
+## 1.9.0
+
+### New
+- **Damp air protection**: a device stops, or slows down, while the outdoor air holds more water than the indoor air, and then goes back to its previous mode. Off until you choose an outdoor temperature and humidity sensor, or a weather service, under **Settings > Devices & services > Ambientika > Configure**. The panel and the card show when it is active, and each device has a switch to leave it out. A device you turn on yourself keeps running. See the [README](https://github.com/trapassati/ambientika-plus#damp-air-protection).
+- **Eight more languages** for the integration, the panel and the card: Czech, Danish, Dutch, French, Polish, Portuguese, Spanish and Swedish. Entity and mode names come from the [manufacturer's integration](https://github.com/ambientika-eu/HomeAssistant-integration-for-Ambientika) (MIT, Südwind GmbH); the rest is new and has not been checked by native speakers, so corrections are welcome.
+
 ## 1.8.0
 
 ### New

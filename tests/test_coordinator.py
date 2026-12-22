@@ -27,6 +27,7 @@ from custom_components.ambientika.client import (
 from custom_components.ambientika.climate import AmbientikaClimate
 from custom_components.ambientika.const import LOGGER
 from custom_components.ambientika.hub import AmbientikaHub
+from custom_components.ambientika.moisture import MoistureGuard
 from custom_components.ambientika.sensor import AirQualitySensor, LastUpdateSensor
 
 
@@ -73,6 +74,8 @@ def _hub(*devices: SimpleNamespace) -> AmbientikaHub:
     hub._last_light = {}
     hub._sent = {}
     hub._command_locks = {}
+    hub.moisture = MoistureGuard(MagicMock(), SimpleNamespace(options={}), hub)
+    hub.async_update_listeners = MagicMock()
     hub.async_set_updated_data = lambda data: setattr(hub, "data", data)
     return hub
 

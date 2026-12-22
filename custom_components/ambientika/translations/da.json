@@ -1,0 +1,193 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Se [dokumentationen]({documentation_url}), hvis du har brug for hjælp til opsætningen.",
+        "data": {
+          "username": "Brugernavn",
+          "password": "Adgangskode"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Log ind på Ambientika igen",
+        "description": "Ambientika accepterer ikke længere adgangskoden til {username}. Indtast den aktuelle adgangskode.",
+        "data": {
+          "password": "Adgangskode"
+        }
+      }
+    },
+    "error": {
+      "auth": "Forkert brugernavn eller adgangskode.",
+      "connection": "Der kunne ikke oprettes forbindelse til serveren.",
+      "unknown": "Der opstod en ukendt fejl."
+    },
+    "abort": {
+      "reauth_successful": "Adgangskoden er opdateret.",
+      "no_supported_devices_found": "Der blev ikke fundet nogen enheder på denne Ambientika-konto. Konfigurer dem først i Ambientika-appen."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Beskyttelse mod fugtig luft",
+        "description": "Ventilationen bremses, så længe udeluften indeholder mere vand end indeluften, og vender derefter tilbage til den tidligere tilstand. Vælg en udendørs sensor til temperatur og en til luftfugtighed, en vejrtjeneste eller begge dele: vejret bruges, når sensorerne ikke svarer. Lad alle tre felter stå tomme for at slå beskyttelsen fra.",
+        "data": {
+          "outdoor_temperature": "Udetemperatur",
+          "outdoor_humidity": "Luftfugtighed ude",
+          "weather": "Vejr",
+          "damp_air_action": "Når udeluften er fugtigere",
+          "damp_air_margin": "Mindste forskel"
+        },
+        "data_description": {
+          "damp_air_action": "Hastigheden sænkes med varmegenvinding ved lav hastighed.",
+          "damp_air_margin": "Hvor meget mere vand udeluften skal indeholde pr. kubikmeter, før beskyttelsen griber ind."
+        }
+      }
+    },
+    "error": {
+      "both_sensors": "Vælg både temperatur- og fugtsensoren eller ingen af dem."
+    }
+  },
+  "selector": {
+    "damp_air_action": {
+      "options": {
+        "stop": "Stop enheden",
+        "reduce": "Sænk hastigheden"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "night_alarm": {
+        "name": "Skumringssensor",
+        "state": {
+          "on": "Nat",
+          "off": "Dag"
+        }
+      },
+      "humidity_alarm": {
+        "name": "Fugtalarm"
+      },
+      "connectivity": {
+        "name": "Forbindelse"
+      },
+      "damp_air_protection": {
+        "name": "Beskyttelse mod fugtig luft aktiv"
+      }
+    },
+    "button": {
+      "filter_reset": {
+        "name": "Nulstil filter"
+      }
+    },
+    "climate": {
+      "climate": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "smart": "Smart",
+              "auto": "Auto",
+              "manual_heat_recovery": "Manuel med varmegenvinding",
+              "night": "Nat",
+              "away_home": "Ude",
+              "surveillance": "Overvågning",
+              "timed_expulsion": "Tidsstyret udsugning",
+              "expulsion": "Udsugning",
+              "intake": "Indblæsning",
+              "master_slave_flow": "Strømning fra Master til Slave",
+              "slave_master_flow": "Strømning fra Slave til Master",
+              "off": "Slukket"
+            }
+          },
+          "fan_mode": {
+            "state": {
+              "low": "Lav",
+              "medium": "Mellem",
+              "high": "Høj",
+              "night": "Nat",
+              "turbo": "Turbo"
+            }
+          }
+        }
+      }
+    },
+    "sensor": {
+      "air_quality": {
+        "name": "Luftkvalitet",
+        "state": {
+          "very_good": "Meget god",
+          "good": "God",
+          "medium": "Middel",
+          "poor": "Dårlig",
+          "bad": "Meget dårlig"
+        }
+      },
+      "filter_status": {
+        "name": "Filterstatus",
+        "state": {
+          "bad": "Dårlig",
+          "medium": "Middel",
+          "good": "God"
+        }
+      },
+      "temperature": {
+        "name": "Temperatur"
+      },
+      "humidity": {
+        "name": "Luftfugtighed"
+      },
+      "filter_reset": {
+        "name": "Filter sidst rengjort"
+      },
+      "last_update": {
+        "name": "Seneste opdatering"
+      },
+      "temperature_avg": {
+        "name": "Temperatur (gennemsnit)"
+      },
+      "humidity_avg": {
+        "name": "Luftfugtighed (gennemsnit)"
+      }
+    },
+    "select": {
+      "light_sensor_level": {
+        "name": "Følsomhed for skumringssensor",
+        "state": {
+          "off": "Fra",
+          "low": "Lav",
+          "high": "Høj"
+        }
+      }
+    },
+    "switch": {
+      "damp_air_protection": {
+        "name": "Beskyttelse mod fugtig luft"
+      }
+    }
+  },
+  "issues": {
+    "filter_alert": {
+      "title": "{device}: rengør filteret",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Filter i {device}",
+            "description": "Ambientika melder, at filteret i {device} skal rengøres. Rengør eller udskift det, og tryk derefter på Indsend for at nulstille filtertælleren."
+          }
+        },
+        "abort": {
+          "not_loaded": "Ambientika-integrationen er ikke indlæst.",
+          "reset_failed": "Ambientika accepterede ikke filternulstillingen. Prøv igen senere."
+        }
+      }
+    },
+    "offline_alert": {
+      "title": "{device} er offline",
+      "description": "{device} har ikke sendt sin status til Ambientika-skyen i over 30 minutter. Kontrollér, at enheden har strøm og er forbundet til wi-fi. Beskeden forsvinder, når den melder sig igen."
+    },
+    "cloud_alert": {
+      "title": "Ambientika-skyen svarer ikke",
+      "description": "Ambientika-skyen har ikke svaret i {minutes} minutter, så ingen enheder kan aflæses eller styres. Beskeden forsvinder, når skyen svarer igen."
+    }
+  }
+}

@@ -1,0 +1,193 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Raadpleeg de [documentatie]({documentation_url}) als je hulp nodig hebt bij het instellen.",
+        "data": {
+          "username": "Gebruikersnaam",
+          "password": "Wachtwoord"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Meld je opnieuw aan bij Ambientika",
+        "description": "Ambientika accepteert het wachtwoord van {username} niet meer. Voer het huidige wachtwoord in.",
+        "data": {
+          "password": "Wachtwoord"
+        }
+      }
+    },
+    "error": {
+      "auth": "Gebruikersnaam of wachtwoord onjuist.",
+      "connection": "Kan geen verbinding maken met de server.",
+      "unknown": "Er is een onbekende fout opgetreden."
+    },
+    "abort": {
+      "reauth_successful": "Het wachtwoord is bijgewerkt.",
+      "no_supported_devices_found": "In dit Ambientika-account zijn geen apparaten gevonden. Stel ze eerst in de Ambientika-app in."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Bescherming tegen vochtige lucht",
+        "description": "De ventilatie wordt afgeremd zolang de buitenlucht meer water bevat dan de binnenlucht en keert daarna terug naar de vorige modus. Kies een buitensensor voor temperatuur en een voor vochtigheid, een weerdienst, of beide: het weer wordt gebruikt als de sensoren niet reageren. Laat alle drie de velden leeg om de bescherming uit te schakelen.",
+        "data": {
+          "outdoor_temperature": "Buitentemperatuur",
+          "outdoor_humidity": "Luchtvochtigheid buiten",
+          "weather": "Weer",
+          "damp_air_action": "Als de buitenlucht vochtiger is",
+          "damp_air_margin": "Minimaal verschil"
+        },
+        "data_description": {
+          "damp_air_action": "Vertragen gebeurt met warmteterugwinning op lage snelheid.",
+          "damp_air_margin": "Hoeveel meer water de buitenlucht per kubieke meter moet bevatten voordat de bescherming ingrijpt."
+        }
+      }
+    },
+    "error": {
+      "both_sensors": "Kies zowel de temperatuur- als de vochtigheidssensor, of geen van beide."
+    }
+  },
+  "selector": {
+    "damp_air_action": {
+      "options": {
+        "stop": "Het apparaat stoppen",
+        "reduce": "Het vertragen"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "night_alarm": {
+        "name": "Schemersensor",
+        "state": {
+          "on": "Nacht",
+          "off": "Dag"
+        }
+      },
+      "humidity_alarm": {
+        "name": "Vochtalarm"
+      },
+      "connectivity": {
+        "name": "Verbinding"
+      },
+      "damp_air_protection": {
+        "name": "Bescherming tegen vochtige lucht actief"
+      }
+    },
+    "button": {
+      "filter_reset": {
+        "name": "Filter resetten"
+      }
+    },
+    "climate": {
+      "climate": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "smart": "Smart",
+              "auto": "Auto",
+              "manual_heat_recovery": "Handmatig met warmteterugwinning",
+              "night": "Nacht",
+              "away_home": "Afwezig",
+              "surveillance": "Bewaking",
+              "timed_expulsion": "Getimede afvoer",
+              "expulsion": "Afvoer",
+              "intake": "Toevoer",
+              "master_slave_flow": "Stroming van Master naar Slave",
+              "slave_master_flow": "Stroming van Slave naar Master",
+              "off": "Uit"
+            }
+          },
+          "fan_mode": {
+            "state": {
+              "low": "Laag",
+              "medium": "Middel",
+              "high": "Hoog",
+              "night": "Nacht",
+              "turbo": "Turbo"
+            }
+          }
+        }
+      }
+    },
+    "sensor": {
+      "air_quality": {
+        "name": "Luchtkwaliteit",
+        "state": {
+          "very_good": "Zeer goed",
+          "good": "Goed",
+          "medium": "Matig",
+          "poor": "Slecht",
+          "bad": "Zeer slecht"
+        }
+      },
+      "filter_status": {
+        "name": "Filterstatus",
+        "state": {
+          "bad": "Slecht",
+          "medium": "Matig",
+          "good": "Goed"
+        }
+      },
+      "temperature": {
+        "name": "Temperatuur"
+      },
+      "humidity": {
+        "name": "Luchtvochtigheid"
+      },
+      "filter_reset": {
+        "name": "Filter laatst schoongemaakt"
+      },
+      "last_update": {
+        "name": "Laatste update"
+      },
+      "temperature_avg": {
+        "name": "Temperatuur (gemiddeld)"
+      },
+      "humidity_avg": {
+        "name": "Luchtvochtigheid (gemiddeld)"
+      }
+    },
+    "select": {
+      "light_sensor_level": {
+        "name": "Gevoeligheid schemersensor",
+        "state": {
+          "off": "Uit",
+          "low": "Laag",
+          "high": "Hoog"
+        }
+      }
+    },
+    "switch": {
+      "damp_air_protection": {
+        "name": "Bescherming tegen vochtige lucht"
+      }
+    }
+  },
+  "issues": {
+    "filter_alert": {
+      "title": "{device}: maak het filter schoon",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Filter van {device}",
+            "description": "Ambientika meldt dat het filter van {device} moet worden schoongemaakt. Maak het schoon of vervang het en druk daarna op Verzenden om de filterteller te resetten."
+          }
+        },
+        "abort": {
+          "not_loaded": "De Ambientika-integratie is niet geladen.",
+          "reset_failed": "Ambientika heeft de filterreset niet geaccepteerd. Probeer het later opnieuw."
+        }
+      }
+    },
+    "offline_alert": {
+      "title": "{device} is offline",
+      "description": "{device} heeft al meer dan 30 minuten geen status naar de Ambientika-cloud gestuurd. Controleer of het apparaat stroom heeft en met wifi is verbonden. Deze melding verdwijnt zodra het weer iets van zich laat horen."
+    },
+    "cloud_alert": {
+      "title": "De Ambientika-cloud reageert niet",
+      "description": "De Ambientika-cloud reageert al {minutes} minuten niet, dus geen enkel apparaat kan worden uitgelezen of bediend. Deze melding verdwijnt zodra de cloud weer reageert."
+    }
+  }
+}

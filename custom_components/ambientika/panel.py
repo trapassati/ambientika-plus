@@ -36,6 +36,7 @@ ENTITY_ROLES: dict[tuple[str, str | None], str] = {
     ("sensor", "filter_status"): "filter_status",
     ("binary_sensor", "humidity_alarm"): "humidity_alarm",
     ("binary_sensor", "night_alarm"): "night_alarm",
+    ("binary_sensor", "damp_air_protection"): "damp_air",
     ("button", "filter_reset"): "filter_reset",
 }
 

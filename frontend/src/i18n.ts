@@ -1,5 +1,14 @@
 /** Panel strings. The language follows the Home Assistant user profile. */
 
+import { cs } from "./lang/cs";
+import { da } from "./lang/da";
+import { es } from "./lang/es";
+import { fr } from "./lang/fr";
+import { nl } from "./lang/nl";
+import { pl } from "./lang/pl";
+import { pt } from "./lang/pt";
+import { sv } from "./lang/sv";
+
 const en = {
   card_pick_device: "Choose an Ambientika device",
   card_not_found: "No Ambientika device uses {entity}",
@@ -58,6 +67,9 @@ const en = {
   turn_on: "Turn on",
   turn_off: "Turn off",
   humidity_alarm: "Humidity alarm",
+  damp_stopped: "Outdoor air is damper: stopped",
+  damp_reduced: "Outdoor air is damper: slowed down",
+  damp_hint: "{indoor} g/m³ of water indoors, {outdoor} g/m³ outdoors. Turn the device on, or pick a mode, to ventilate anyway.",
   night: "Night",
   day: "Day",
   reset_filter: "Reset filter",
@@ -189,6 +201,9 @@ const it: Strings = {
   turn_on: "Accendi",
   turn_off: "Spegni",
   humidity_alarm: "Allarme umidità",
+  damp_stopped: "Fuori è più umido: ferma",
+  damp_reduced: "Fuori è più umido: rallentata",
+  damp_hint: "{indoor} g/m³ di acqua in casa, {outdoor} g/m³ fuori. Accendi l'unità o scegli una modalità per ventilare lo stesso.",
   night: "Notte",
   day: "Giorno",
   reset_filter: "Reset filtro",
@@ -320,6 +335,9 @@ const de: Strings = {
   turn_on: "Einschalten",
   turn_off: "Ausschalten",
   humidity_alarm: "Feuchtigkeitsalarm",
+  damp_stopped: "Außenluft ist feuchter: angehalten",
+  damp_reduced: "Außenluft ist feuchter: verlangsamt",
+  damp_hint: "{indoor} g/m³ Wasser innen, {outdoor} g/m³ außen. Schalte das Gerät ein oder wähle einen Modus, um trotzdem zu lüften.",
   night: "Nacht",
   day: "Tag",
   reset_filter: "Filter zurücksetzen",
@@ -391,7 +409,7 @@ const de: Strings = {
   filter_states: { good: "Gut", medium: "Mittel", bad: "Wechseln" },
 };
 
-const LANGUAGES: Record<string, Strings> = { en, it, de };
+const LANGUAGES: Record<string, Strings> = { cs, da, de, en, es, fr, it, nl, pl, pt, sv };
 
 export type { Strings };
 

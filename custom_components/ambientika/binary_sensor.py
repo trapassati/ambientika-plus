@@ -15,7 +15,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, LOGGER
-from .entity import AmbientikaCoordinatorEntity
+from .entity import AmbientikaCoordinatorEntity, async_add_when_protected
 from .hub import AmbientikaHub
 
 
@@ -30,6 +30,7 @@ async def async_setup_entry(
     async_add_entities(HumidityAlarmBinarySensor(hub, device) for device in hub.devices)
     async_add_entities(NightAlarmBinarySensor(hub, device) for device in hub.devices)
     async_add_entities(ConnectivityBinarySensor(hub, device) for device in hub.devices)
+    async_add_when_protected(hub, entry, async_add_entities, DampAirBinarySensor)
 
 
 class BinarySensorBase(AmbientikaCoordinatorEntity, BinarySensorEntity):
@@ -126,3 +127,35 @@ class ConnectivityBinarySensor(BinarySensorBase):
     def extra_state_attributes(self) -> dict[str, str | None]:
         """Say why the device is offline, if the cloud gave a reason."""
         return {"error": self.coordinator.device_error(self._device.serial_number)}
+
+
+class DampAirBinarySensor(BinarySensorBase):
+    """On while the device is held back because the outdoor air is damper."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "damp_air_protection"
+    _attr_icon = "mdi:water-off"
+    # They move all the time; the temperature and humidity are recorded already.
+    _unrecorded_attributes = frozenset({"indoor_water", "outdoor_water"})
+
+    def __init__(self, coordinator: AmbientikaHub, device: Device) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator, device)
+        self._attr_unique_id = f"{self._device.serial_number}_damp_air_active"
+
+    @property
+    def is_on(self) -> bool:
+        """Return true while the protection holds the device back."""
+        return self.coordinator.moisture.is_active(self._device.serial_number)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, float | bool | None]:
+        """Return the g/m³ of water on both sides, at room temperature."""
+        moisture = self.coordinator.moisture
+        serial = self._device.serial_number
+        indoor, outdoor = moisture.levels.get(serial, (None, None))
+        return {
+            "indoor_water": indoor,
+            "outdoor_water": outdoor,
+            "overridden": moisture.is_overridden(serial),
+        }

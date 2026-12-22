@@ -4,6 +4,7 @@ export {
   mdiRefresh,
   mdiPower,
   mdiThermometer,
+  mdiWaterOff,
   mdiWaterPercent,
   mdiAirFilter,
   mdiWeatherNight,
