@@ -35,7 +35,7 @@
 - **Logs in again by itself** when the Ambientika token expires, and asks for the new password if it changes.
 - **Its own cloud client**, on Home Assistant's shared connection, that tolerates fields missing from older or newer firmware.
 - **Temperature and humidity sensors** with long-term statistics, for history graphs and automations.
-- **Translated** into English, Italian and German.
+- **Translated** into Czech, Danish, Dutch, English, French, German, Italian, Polish, Portuguese, Spanish and Swedish.
 
 ## The panel
 
@@ -248,6 +248,6 @@ Contributions are welcome: see the [contribution guidelines](CONTRIBUTING.md).
 
 ## Credits
 
-Based on the [original integration](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika) and, up to 1.5.0, on the [ambientika_py](https://pypi.org/project/ambientika-py/) library. It includes the fixes proposed upstream in [#136](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/136), [#137](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/137), [#140](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/140), [#141](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/141) and [#142](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/142). Version 1.7.0 takes over ideas and the entity migration approach of the [manufacturer's integration](https://github.com/ambientika-eu/HomeAssistant-integration-for-Ambientika) (MIT, Südwind GmbH). Icons from [Material Design Icons](https://pictogrammers.com/library/mdi/).
+Based on the [original integration](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika) and, up to 1.5.0, on the [ambientika_py](https://pypi.org/project/ambientika-py/) library. It includes the fixes proposed upstream in [#136](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/136), [#137](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/137), [#140](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/140), [#141](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/141) and [#142](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/142). Version 1.7.0 takes over ideas and the entity migration approach of the [manufacturer's integration](https://github.com/ambientika-eu/HomeAssistant-integration-for-Ambientika) (MIT, Südwind GmbH), and 1.9.0 the texts both have in common in eight of its languages. Icons from [Material Design Icons](https://pictogrammers.com/library/mdi/).
 
 Not affiliated with or endorsed by Südwind or Ambientika. Released under the [MIT license](LICENSE).

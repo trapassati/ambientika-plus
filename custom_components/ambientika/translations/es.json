@@ -1,0 +1,193 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Si necesitas ayuda con la configuración, consulta la [documentación]({documentation_url}).",
+        "data": {
+          "username": "Nombre de usuario",
+          "password": "Contraseña"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Vuelve a iniciar sesión en Ambientika",
+        "description": "Ambientika ya no acepta la contraseña de {username}. Introduce la contraseña actual.",
+        "data": {
+          "password": "Contraseña"
+        }
+      }
+    },
+    "error": {
+      "auth": "Nombre de usuario o contraseña incorrectos.",
+      "connection": "No se puede conectar con el servidor.",
+      "unknown": "Se ha producido un error desconocido."
+    },
+    "abort": {
+      "reauth_successful": "La contraseña se ha actualizado.",
+      "no_supported_devices_found": "No se han encontrado dispositivos en esta cuenta de Ambientika. Configúralos primero en la app Ambientika."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Protección contra el aire húmedo",
+        "description": "La ventilación se frena mientras el aire exterior contiene más agua que el interior y después vuelve al modo anterior. Elige un sensor exterior de temperatura y otro de humedad, un servicio meteorológico, o ambos: el servicio meteorológico se usa cuando los sensores no responden. Deja los tres campos vacíos para desactivar la protección.",
+        "data": {
+          "outdoor_temperature": "Temperatura exterior",
+          "outdoor_humidity": "Humedad exterior",
+          "weather": "Tiempo meteorológico",
+          "damp_air_action": "Cuando el aire exterior es más húmedo",
+          "damp_air_margin": "Diferencia mínima"
+        },
+        "data_description": {
+          "damp_air_action": "Para ralentizar se usa la recuperación de calor a velocidad baja.",
+          "damp_air_margin": "Cuánta agua más debe contener el aire exterior, por metro cúbico, antes de que intervenga la protección."
+        }
+      }
+    },
+    "error": {
+      "both_sensors": "Elige tanto el sensor de temperatura como el de humedad, o ninguno."
+    }
+  },
+  "selector": {
+    "damp_air_action": {
+      "options": {
+        "stop": "Parar el dispositivo",
+        "reduce": "Ralentizarlo"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "night_alarm": {
+        "name": "Sensor crepuscular",
+        "state": {
+          "on": "Noche",
+          "off": "Día"
+        }
+      },
+      "humidity_alarm": {
+        "name": "Alarma de humedad"
+      },
+      "connectivity": {
+        "name": "Conexión"
+      },
+      "damp_air_protection": {
+        "name": "Protección contra el aire húmedo activa"
+      }
+    },
+    "button": {
+      "filter_reset": {
+        "name": "Restablecer filtro"
+      }
+    },
+    "climate": {
+      "climate": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "smart": "Smart",
+              "auto": "Auto",
+              "manual_heat_recovery": "Manual con recuperación de calor",
+              "night": "Noche",
+              "away_home": "Ausente",
+              "surveillance": "Vigilancia",
+              "timed_expulsion": "Extracción temporizada",
+              "expulsion": "Extracción",
+              "intake": "Impulsión",
+              "master_slave_flow": "Flujo de Master a Slave",
+              "slave_master_flow": "Flujo de Slave a Master",
+              "off": "Apagado"
+            }
+          },
+          "fan_mode": {
+            "state": {
+              "low": "Baja",
+              "medium": "Media",
+              "high": "Alta",
+              "night": "Noche",
+              "turbo": "Turbo"
+            }
+          }
+        }
+      }
+    },
+    "sensor": {
+      "air_quality": {
+        "name": "Calidad del aire",
+        "state": {
+          "very_good": "Muy buena",
+          "good": "Buena",
+          "medium": "Media",
+          "poor": "Mala",
+          "bad": "Muy mala"
+        }
+      },
+      "filter_status": {
+        "name": "Estado del filtro",
+        "state": {
+          "bad": "Malo",
+          "medium": "Medio",
+          "good": "Bueno"
+        }
+      },
+      "temperature": {
+        "name": "Temperatura"
+      },
+      "humidity": {
+        "name": "Humedad"
+      },
+      "filter_reset": {
+        "name": "Última limpieza del filtro"
+      },
+      "last_update": {
+        "name": "Última actualización"
+      },
+      "temperature_avg": {
+        "name": "Temperatura (media)"
+      },
+      "humidity_avg": {
+        "name": "Humedad (media)"
+      }
+    },
+    "select": {
+      "light_sensor_level": {
+        "name": "Sensibilidad del sensor crepuscular",
+        "state": {
+          "off": "Apagado",
+          "low": "Baja",
+          "high": "Alta"
+        }
+      }
+    },
+    "switch": {
+      "damp_air_protection": {
+        "name": "Protección contra el aire húmedo"
+      }
+    }
+  },
+  "issues": {
+    "filter_alert": {
+      "title": "{device}: limpia el filtro",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Filtro de {device}",
+            "description": "Ambientika indica que hay que limpiar el filtro de {device}. Límpialo o cámbialo y pulsa Enviar para poner a cero el contador del filtro."
+          }
+        },
+        "abort": {
+          "not_loaded": "La integración Ambientika no está cargada.",
+          "reset_failed": "Ambientika no ha aceptado el restablecimiento del filtro. Inténtalo más tarde."
+        }
+      }
+    },
+    "offline_alert": {
+      "title": "{device} está sin conexión",
+      "description": "{device} lleva más de 30 minutos sin enviar su estado a la nube de Ambientika. Comprueba que tenga corriente y esté conectado al wifi. Este aviso desaparece cuando vuelva a comunicarse."
+    },
+    "cloud_alert": {
+      "title": "La nube de Ambientika no responde",
+      "description": "La nube de Ambientika lleva {minutes} minutos sin responder, por lo que no se puede leer ni controlar ningún dispositivo. Este aviso desaparece cuando la nube vuelva a responder."
+    }
+  }
+}

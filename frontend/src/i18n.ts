@@ -1,5 +1,14 @@
 /** Panel strings. The language follows the Home Assistant user profile. */
 
+import { cs } from "./lang/cs";
+import { da } from "./lang/da";
+import { es } from "./lang/es";
+import { fr } from "./lang/fr";
+import { nl } from "./lang/nl";
+import { pl } from "./lang/pl";
+import { pt } from "./lang/pt";
+import { sv } from "./lang/sv";
+
 const en = {
   card_pick_device: "Choose an Ambientika device",
   card_not_found: "No Ambientika device uses {entity}",
@@ -400,7 +409,7 @@ const de: Strings = {
   filter_states: { good: "Gut", medium: "Mittel", bad: "Wechseln" },
 };
 
-const LANGUAGES: Record<string, Strings> = { en, it, de };
+const LANGUAGES: Record<string, Strings> = { cs, da, de, en, es, fr, it, nl, pl, pt, sv };
 
 export type { Strings };
 

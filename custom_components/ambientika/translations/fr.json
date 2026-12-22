@@ -1,0 +1,193 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Si vous avez besoin d'aide pour la configuration, consultez la [documentation]({documentation_url}).",
+        "data": {
+          "username": "Nom d'utilisateur",
+          "password": "Mot de passe"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reconnectez-vous à Ambientika",
+        "description": "Ambientika n'accepte plus le mot de passe de {username}. Saisissez le mot de passe actuel.",
+        "data": {
+          "password": "Mot de passe"
+        }
+      }
+    },
+    "error": {
+      "auth": "Nom d'utilisateur ou mot de passe incorrect.",
+      "connection": "Impossible de se connecter au serveur.",
+      "unknown": "Une erreur inconnue s'est produite."
+    },
+    "abort": {
+      "reauth_successful": "Le mot de passe a été mis à jour.",
+      "no_supported_devices_found": "Aucun appareil n'a été trouvé dans ce compte Ambientika. Configurez d'abord vos appareils dans l'application Ambientika."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Protection contre l'air humide",
+        "description": "La ventilation est freinée tant que l'air extérieur contient plus d'eau que l'air intérieur, puis revient à son mode précédent. Choisissez un capteur extérieur de température et un d'humidité, un service météo, ou les deux : la météo est utilisée quand les capteurs ne répondent pas. Laissez les trois champs vides pour désactiver la protection.",
+        "data": {
+          "outdoor_temperature": "Température extérieure",
+          "outdoor_humidity": "Humidité extérieure",
+          "weather": "Météo",
+          "damp_air_action": "Quand l'air extérieur est plus humide",
+          "damp_air_margin": "Différence minimale"
+        },
+        "data_description": {
+          "damp_air_action": "Pour ralentir, l'appareil utilise la récupération de chaleur à basse vitesse.",
+          "damp_air_margin": "Quantité d'eau que l'air extérieur doit contenir en plus, par mètre cube, avant que la protection n'intervienne."
+        }
+      }
+    },
+    "error": {
+      "both_sensors": "Choisissez à la fois le capteur de température et celui d'humidité, ou aucun des deux."
+    }
+  },
+  "selector": {
+    "damp_air_action": {
+      "options": {
+        "stop": "Arrêter l'appareil",
+        "reduce": "Le ralentir"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "night_alarm": {
+        "name": "Capteur crépusculaire",
+        "state": {
+          "on": "Nuit",
+          "off": "Jour"
+        }
+      },
+      "humidity_alarm": {
+        "name": "Alarme d'humidité"
+      },
+      "connectivity": {
+        "name": "Connexion"
+      },
+      "damp_air_protection": {
+        "name": "Protection contre l'air humide active"
+      }
+    },
+    "button": {
+      "filter_reset": {
+        "name": "Réinitialiser le filtre"
+      }
+    },
+    "climate": {
+      "climate": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "smart": "Smart",
+              "auto": "Auto",
+              "manual_heat_recovery": "Manuel avec récupération de chaleur",
+              "night": "Nuit",
+              "away_home": "Absent",
+              "surveillance": "Surveillance",
+              "timed_expulsion": "Extraction temporisée",
+              "expulsion": "Extraction",
+              "intake": "Insufflation",
+              "master_slave_flow": "Flux du Master vers le Slave",
+              "slave_master_flow": "Flux du Slave vers le Master",
+              "off": "Arrêt"
+            }
+          },
+          "fan_mode": {
+            "state": {
+              "low": "Basse",
+              "medium": "Moyenne",
+              "high": "Haute",
+              "night": "Nuit",
+              "turbo": "Turbo"
+            }
+          }
+        }
+      }
+    },
+    "sensor": {
+      "air_quality": {
+        "name": "Qualité de l'air",
+        "state": {
+          "very_good": "Très bonne",
+          "good": "Bonne",
+          "medium": "Moyenne",
+          "poor": "Médiocre",
+          "bad": "Mauvaise"
+        }
+      },
+      "filter_status": {
+        "name": "État du filtre",
+        "state": {
+          "bad": "Mauvais",
+          "medium": "Moyen",
+          "good": "Bon"
+        }
+      },
+      "temperature": {
+        "name": "Température"
+      },
+      "humidity": {
+        "name": "Humidité"
+      },
+      "filter_reset": {
+        "name": "Dernier nettoyage du filtre"
+      },
+      "last_update": {
+        "name": "Dernière mise à jour"
+      },
+      "temperature_avg": {
+        "name": "Température (moyenne)"
+      },
+      "humidity_avg": {
+        "name": "Humidité (moyenne)"
+      }
+    },
+    "select": {
+      "light_sensor_level": {
+        "name": "Sensibilité du capteur crépusculaire",
+        "state": {
+          "off": "Désactivé",
+          "low": "Basse",
+          "high": "Haute"
+        }
+      }
+    },
+    "switch": {
+      "damp_air_protection": {
+        "name": "Protection contre l'air humide"
+      }
+    }
+  },
+  "issues": {
+    "filter_alert": {
+      "title": "{device} : nettoyez le filtre",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Filtre de {device}",
+            "description": "Ambientika signale que le filtre de {device} doit être nettoyé. Nettoyez-le ou remplacez-le, puis appuyez sur Valider pour remettre à zéro le compteur du filtre."
+          }
+        },
+        "abort": {
+          "not_loaded": "L'intégration Ambientika n'est pas chargée.",
+          "reset_failed": "Ambientika n'a pas accepté la réinitialisation du filtre. Réessayez plus tard."
+        }
+      }
+    },
+    "offline_alert": {
+      "title": "{device} est hors ligne",
+      "description": "{device} n'a pas envoyé son état au cloud Ambientika depuis plus de 30 minutes. Vérifiez qu'il est alimenté et connecté au Wi-Fi. Ce message disparaît quand il communique à nouveau."
+    },
+    "cloud_alert": {
+      "title": "Le cloud Ambientika ne répond pas",
+      "description": "Le cloud Ambientika ne répond pas depuis {minutes} minutes : aucun appareil ne peut être lu ni commandé. Ce message disparaît quand le cloud répond à nouveau."
+    }
+  }
+}

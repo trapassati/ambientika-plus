@@ -1,0 +1,193 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Potřebujete-li s nastavením pomoci, podívejte se do [dokumentace]({documentation_url}).",
+        "data": {
+          "username": "Uživatelské jméno",
+          "password": "Heslo"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Přihlaste se znovu do Ambientika",
+        "description": "Ambientika již nepřijímá heslo uživatele {username}. Zadejte aktuální heslo.",
+        "data": {
+          "password": "Heslo"
+        }
+      }
+    },
+    "error": {
+      "auth": "Nesprávné uživatelské jméno nebo heslo.",
+      "connection": "Nepodařilo se připojit k serveru.",
+      "unknown": "Došlo k neznámé chybě."
+    },
+    "abort": {
+      "reauth_successful": "Heslo bylo aktualizováno.",
+      "no_supported_devices_found": "V tomto účtu Ambientika nebyla nalezena žádná zařízení. Nejprve je nastavte v aplikaci Ambientika."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Ochrana před vlhkým vzduchem",
+        "description": "Větrání je omezeno, dokud venkovní vzduch obsahuje více vody než vzduch uvnitř, a poté se vrátí do předchozího režimu. Vyberte venkovní senzor teploty a senzor vlhkosti, službu počasí, nebo obojí: počasí se použije, když senzory neodpovídají. Chcete-li ochranu vypnout, nechte všechna tři pole prázdná.",
+        "data": {
+          "outdoor_temperature": "Venkovní teplota",
+          "outdoor_humidity": "Venkovní vlhkost",
+          "weather": "Počasí",
+          "damp_air_action": "Když je venkovní vzduch vlhčí",
+          "damp_air_margin": "Minimální rozdíl"
+        },
+        "data_description": {
+          "damp_air_action": "Zpomalení znamená rekuperaci tepla na nízký stupeň.",
+          "damp_air_margin": "O kolik více vody na metr krychlový musí venkovní vzduch obsahovat, než ochrana zasáhne."
+        }
+      }
+    },
+    "error": {
+      "both_sensors": "Vyberte senzor teploty i senzor vlhkosti, nebo žádný z nich."
+    }
+  },
+  "selector": {
+    "damp_air_action": {
+      "options": {
+        "stop": "Zastavit zařízení",
+        "reduce": "Zpomalit je"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "night_alarm": {
+        "name": "Soumrakový senzor",
+        "state": {
+          "on": "Noc",
+          "off": "Den"
+        }
+      },
+      "humidity_alarm": {
+        "name": "Alarm vlhkosti"
+      },
+      "connectivity": {
+        "name": "Připojení"
+      },
+      "damp_air_protection": {
+        "name": "Ochrana před vlhkým vzduchem aktivní"
+      }
+    },
+    "button": {
+      "filter_reset": {
+        "name": "Reset filtru"
+      }
+    },
+    "climate": {
+      "climate": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "smart": "Smart",
+              "auto": "Auto",
+              "manual_heat_recovery": "Ruční s rekuperací tepla",
+              "night": "Noc",
+              "away_home": "Nepřítomnost",
+              "surveillance": "Hlídání",
+              "timed_expulsion": "Časovaný odtah",
+              "expulsion": "Odtah",
+              "intake": "Přívod",
+              "master_slave_flow": "Proudění od Master ke Slave",
+              "slave_master_flow": "Proudění od Slave k Master",
+              "off": "Vypnuto"
+            }
+          },
+          "fan_mode": {
+            "state": {
+              "low": "Nízký",
+              "medium": "Střední",
+              "high": "Vysoký",
+              "night": "Noc",
+              "turbo": "Turbo"
+            }
+          }
+        }
+      }
+    },
+    "sensor": {
+      "air_quality": {
+        "name": "Kvalita vzduchu",
+        "state": {
+          "very_good": "Velmi dobrá",
+          "good": "Dobrá",
+          "medium": "Střední",
+          "poor": "Špatná",
+          "bad": "Velmi špatná"
+        }
+      },
+      "filter_status": {
+        "name": "Stav filtru",
+        "state": {
+          "bad": "Špatný",
+          "medium": "Střední",
+          "good": "Dobrý"
+        }
+      },
+      "temperature": {
+        "name": "Teplota"
+      },
+      "humidity": {
+        "name": "Vlhkost"
+      },
+      "filter_reset": {
+        "name": "Poslední čištění filtru"
+      },
+      "last_update": {
+        "name": "Poslední aktualizace"
+      },
+      "temperature_avg": {
+        "name": "Teplota (průměr)"
+      },
+      "humidity_avg": {
+        "name": "Vlhkost (průměr)"
+      }
+    },
+    "select": {
+      "light_sensor_level": {
+        "name": "Citlivost soumrakového senzoru",
+        "state": {
+          "off": "Vypnuto",
+          "low": "Nízká",
+          "high": "Vysoká"
+        }
+      }
+    },
+    "switch": {
+      "damp_air_protection": {
+        "name": "Ochrana před vlhkým vzduchem"
+      }
+    }
+  },
+  "issues": {
+    "filter_alert": {
+      "title": "{device}: vyčistěte filtr",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Filtr zařízení {device}",
+            "description": "Ambientika hlásí, že filtr zařízení {device} je třeba vyčistit. Vyčistěte ho nebo vyměňte a poté stiskněte Odeslat, aby se počítadlo filtru vynulovalo."
+          }
+        },
+        "abort": {
+          "not_loaded": "Integrace Ambientika není načtena.",
+          "reset_failed": "Ambientika reset filtru nepřijala. Zkuste to později."
+        }
+      }
+    },
+    "offline_alert": {
+      "title": "{device} je offline",
+      "description": "{device} neposlalo svůj stav do cloudu Ambientika déle než 30 minut. Zkontrolujte, zda je napájeno a připojeno k Wi-Fi. Zpráva zmizí, jakmile se zařízení znovu ozve."
+    },
+    "cloud_alert": {
+      "title": "Cloud Ambientika neodpovídá",
+      "description": "Cloud Ambientika neodpovídá už {minutes} min, takže žádné zařízení nelze číst ani ovládat. Zpráva zmizí, jakmile cloud znovu odpoví."
+    }
+  }
+}

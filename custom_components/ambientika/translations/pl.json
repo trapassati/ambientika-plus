@@ -1,0 +1,193 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Jeśli potrzebujesz pomocy w konfiguracji, zajrzyj do [dokumentacji]({documentation_url}).",
+        "data": {
+          "username": "Nazwa użytkownika",
+          "password": "Hasło"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Zaloguj się ponownie do Ambientika",
+        "description": "Ambientika nie akceptuje już hasła użytkownika {username}. Wpisz aktualne hasło.",
+        "data": {
+          "password": "Hasło"
+        }
+      }
+    },
+    "error": {
+      "auth": "Nieprawidłowa nazwa użytkownika lub hasło.",
+      "connection": "Nie można połączyć się z serwerem.",
+      "unknown": "Wystąpił nieznany błąd."
+    },
+    "abort": {
+      "reauth_successful": "Hasło zostało zaktualizowane.",
+      "no_supported_devices_found": "Na tym koncie Ambientika nie znaleziono żadnych urządzeń. Najpierw skonfiguruj je w aplikacji Ambientika."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Ochrona przed wilgotnym powietrzem",
+        "description": "Wentylacja jest ograniczana, dopóki powietrze na zewnątrz zawiera więcej wody niż w domu, a potem wraca do poprzedniego trybu. Wybierz zewnętrzny czujnik temperatury i czujnik wilgotności, usługę pogodową albo jedno i drugie: pogoda jest używana, gdy czujniki nie odpowiadają. Pozostaw wszystkie trzy pola puste, aby wyłączyć ochronę.",
+        "data": {
+          "outdoor_temperature": "Temperatura na zewnątrz",
+          "outdoor_humidity": "Wilgotność na zewnątrz",
+          "weather": "Pogoda",
+          "damp_air_action": "Gdy powietrze na zewnątrz jest wilgotniejsze",
+          "damp_air_margin": "Minimalna różnica"
+        },
+        "data_description": {
+          "damp_air_action": "Spowolnienie oznacza odzysk ciepła przy niskiej prędkości.",
+          "damp_air_margin": "O ile więcej wody w metrze sześciennym musi zawierać powietrze na zewnątrz, zanim ochrona zadziała."
+        }
+      }
+    },
+    "error": {
+      "both_sensors": "Wybierz oba czujniki, temperatury i wilgotności, albo żaden."
+    }
+  },
+  "selector": {
+    "damp_air_action": {
+      "options": {
+        "stop": "Zatrzymaj urządzenie",
+        "reduce": "Spowolnij je"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "night_alarm": {
+        "name": "Czujnik zmierzchu",
+        "state": {
+          "on": "Noc",
+          "off": "Dzień"
+        }
+      },
+      "humidity_alarm": {
+        "name": "Alarm wilgotności"
+      },
+      "connectivity": {
+        "name": "Połączenie"
+      },
+      "damp_air_protection": {
+        "name": "Ochrona przed wilgotnym powietrzem aktywna"
+      }
+    },
+    "button": {
+      "filter_reset": {
+        "name": "Reset filtra"
+      }
+    },
+    "climate": {
+      "climate": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "smart": "Smart",
+              "auto": "Auto",
+              "manual_heat_recovery": "Ręczny z odzyskiem ciepła",
+              "night": "Noc",
+              "away_home": "Poza domem",
+              "surveillance": "Nadzór",
+              "timed_expulsion": "Wywiew czasowy",
+              "expulsion": "Wywiew",
+              "intake": "Nawiew",
+              "master_slave_flow": "Przepływ od Master do Slave",
+              "slave_master_flow": "Przepływ od Slave do Master",
+              "off": "Wyłączony"
+            }
+          },
+          "fan_mode": {
+            "state": {
+              "low": "Niska",
+              "medium": "Średnia",
+              "high": "Wysoka",
+              "night": "Noc",
+              "turbo": "Turbo"
+            }
+          }
+        }
+      }
+    },
+    "sensor": {
+      "air_quality": {
+        "name": "Jakość powietrza",
+        "state": {
+          "very_good": "Bardzo dobra",
+          "good": "Dobra",
+          "medium": "Średnia",
+          "poor": "Słaba",
+          "bad": "Zła"
+        }
+      },
+      "filter_status": {
+        "name": "Stan filtra",
+        "state": {
+          "bad": "Zły",
+          "medium": "Średni",
+          "good": "Dobry"
+        }
+      },
+      "temperature": {
+        "name": "Temperatura"
+      },
+      "humidity": {
+        "name": "Wilgotność"
+      },
+      "filter_reset": {
+        "name": "Ostatnie czyszczenie filtra"
+      },
+      "last_update": {
+        "name": "Ostatnia aktualizacja"
+      },
+      "temperature_avg": {
+        "name": "Temperatura (średnia)"
+      },
+      "humidity_avg": {
+        "name": "Wilgotność (średnia)"
+      }
+    },
+    "select": {
+      "light_sensor_level": {
+        "name": "Czułość czujnika zmierzchu",
+        "state": {
+          "off": "Wyłączony",
+          "low": "Niska",
+          "high": "Wysoka"
+        }
+      }
+    },
+    "switch": {
+      "damp_air_protection": {
+        "name": "Ochrona przed wilgotnym powietrzem"
+      }
+    }
+  },
+  "issues": {
+    "filter_alert": {
+      "title": "{device}: wyczyść filtr",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Filtr urządzenia {device}",
+            "description": "Ambientika zgłasza, że filtr urządzenia {device} wymaga czyszczenia. Wyczyść go lub wymień, a następnie naciśnij Zatwierdź, aby wyzerować licznik filtra."
+          }
+        },
+        "abort": {
+          "not_loaded": "Integracja Ambientika nie jest załadowana.",
+          "reset_failed": "Ambientika nie przyjęła resetu filtra. Spróbuj ponownie później."
+        }
+      }
+    },
+    "offline_alert": {
+      "title": "{device} jest offline",
+      "description": "{device} nie wysyła swojego stanu do chmury Ambientika od ponad 30 minut. Sprawdź, czy ma zasilanie i połączenie z Wi-Fi. Komunikat zniknie, gdy urządzenie znów się zgłosi."
+    },
+    "cloud_alert": {
+      "title": "Chmura Ambientika nie odpowiada",
+      "description": "Chmura Ambientika nie odpowiada od {minutes} min, więc nie można odczytać ani sterować żadnym urządzeniem. Komunikat zniknie, gdy chmura znów odpowie."
+    }
+  }
+}
