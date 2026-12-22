@@ -14,6 +14,7 @@ from custom_components.ambientika.client import (
     HumidityLevel,
     OperatingMode,
 )
+from custom_components.ambientika.climate import AmbientikaClimate
 from custom_components.ambientika.moisture import (
     ACTION_REDUCE,
     CONF_ACTION,
@@ -136,6 +137,25 @@ class MoistureGuardTest(IsolatedAsyncioTestCase):
         await self.guard.async_check()
         self.assertEqual(self.mode, OperatingMode.Smart)
         self.assertEqual(self.hub.data[SERIAL]["fan_speed"], FanSpeed.High)
+
+    async def test_climate_says_what_comes_back(self) -> None:
+        """Expose the held mode and fan speed only while they are held."""
+        climate = AmbientikaClimate(self.hub, self.device)
+        self.assertIsNone(climate.extra_state_attributes)
+        await self.guard.async_check()
+        self.assertEqual(climate.extra_state_attributes, {"held_mode": "Smart"})
+        self.outdoor(*DRY)
+        await self.guard.async_check()
+        self.assertIsNone(climate.extra_state_attributes)
+
+        self.options[CONF_ACTION] = ACTION_REDUCE
+        self.hub.data[SERIAL]["fan_speed"] = FanSpeed.High
+        self.outdoor(*DAMP)
+        await self.guard.async_check()
+        self.assertEqual(
+            climate.extra_state_attributes,
+            {"held_mode": "Smart", "held_fan_mode": "high"},
+        )
 
     async def test_reduce_leaves_night_mode(self) -> None:
         """Night is already the slowest mode."""

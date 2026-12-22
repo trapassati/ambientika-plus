@@ -159,6 +159,22 @@ class AmbientikaClimate(AmbientikaCoordinatorEntity, ClimateEntity):
         return mode.name if mode is not None else None
 
     @property
+    def extra_state_attributes(self) -> dict[str, str] | None:
+        """Say what a device held back by the damp air protection goes back to.
+
+        Automations that put a mode back need it: the current mode is then the
+        one of the protection.
+        """
+        moisture = self.coordinator.moisture
+        serial = self._device.serial_number
+        if (mode := moisture.held_mode(serial)) is None:
+            return None
+        attributes = {"held_mode": mode.name}
+        if (fan_speed := moisture.held_fan_speed(serial)) is not None:
+            attributes["held_fan_mode"] = FAN_SPEED_AMBIENTIKA_TO_HVAC[fan_speed]
+        return attributes
+
+    @property
     def current_humidity(self) -> int | None:
         """Return the current humidity."""
         if not self._status:

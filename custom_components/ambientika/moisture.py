@@ -158,6 +158,11 @@ class MoistureGuard:
         held = self._held.get(serial_number)
         return held.mode if held else None
 
+    def held_fan_speed(self, serial_number: str) -> FanSpeed | None:
+        """Return the fan speed it will go back to, if that will be set too."""
+        held = self._held.get(serial_number)
+        return held.fan_speed if held else None
+
     def load(self, stored: Mapping[str, Any]) -> None:
         """Take over the state saved before a restart."""
         self._disabled = set(stored.get("disabled") or ())

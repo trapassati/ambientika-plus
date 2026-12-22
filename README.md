@@ -122,6 +122,7 @@ How it works:
 - The indoor side is the 30 minute average of the device's own sensor. The protection starts at the minimum difference and ends when the outdoor air is no longer damper.
 - **If you turn a held back device on, or change its mode**, from Home Assistant or the Ambientika app, it keeps running until the outdoor air is dry again.
 - **Automations and schedules** do not get round it: what they set takes effect when the protection ends. Commands that reach Home Assistant without a user, for example from HomeKit, count as automations. Timed extraction always runs.
+- While a device is held back, its climate entity has the attribute `held_mode`, the mode it goes back to, and `held_fan_mode` if the fan speed is restored too. Automations that save and restore a mode should use these.
 - If there is no outdoor reading for 30 minutes, the devices ventilate again.
 - Slave devices follow their master, so only masters are controlled.
 
