@@ -221,7 +221,9 @@ class AmbientikaClimate(AmbientikaCoordinatorEntity, ClimateEntity):
             await self.async_set_device(operation_mode="Off")
         elif self._status["operating_mode"] == OperatingMode.Off:
             # Turn back on in the mode the device had before it was switched off.
-            last_mode = self._status.get("last_operating_mode")
+            last_mode = self.coordinator.moisture.held_mode(
+                self._device.serial_number
+            ) or self._status.get("last_operating_mode")
             if last_mode is None or last_mode == OperatingMode.Off:
                 last_mode = OperatingMode.Auto
             await self.async_set_device(operation_mode=last_mode.name)
@@ -280,4 +282,8 @@ class AmbientikaClimate(AmbientikaCoordinatorEntity, ClimateEntity):
             changes["fan_speed"] = FAN_SPEED_HVAC_TO_AMBIENTIKA[fan_mode]
         if humidity:
             changes["humidity_level"] = HUMIDITY_INT_TO_LEVEL[humidity]
-        await self.coordinator.async_command(self._device, **changes)
+        # Automations and schedules run without a user.
+        manual = self._context is not None and self._context.user_id is not None
+        await self.coordinator.moisture.async_command(
+            self._device, manual=manual, **changes
+        )

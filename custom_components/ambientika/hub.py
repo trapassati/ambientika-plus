@@ -42,6 +42,7 @@ from .client import (
 )
 from .alerts import AlertManager
 from .const import DOMAIN, LOGGER
+from .moisture import MoistureGuard
 
 
 POLL_INTERVAL = timedelta(seconds=30)
@@ -108,6 +109,7 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
         )
         entry_id = self.config_entry.entry_id if self.config_entry else ""
         self.alerts = AlertManager(hass, entry_id)
+        self.moisture = MoistureGuard(hass, entry, self)
         # When each filter was last cleaned. The cloud does not say, so it is
         # recorded here: on a reset from Home Assistant, or when the status
         # goes back to Good (reset from the app or on the device).
@@ -127,6 +129,7 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
         for serial, value in (stored.get("filter_reset") or {}).items():
             if (when := dt_util.parse_datetime(value)) is not None:
                 self.filter_reset[serial] = when
+        self.moisture.load(stored.get("damp_air") or {})
 
     async def _async_update_data(self) -> dict[str, DeviceStatus | None]:
         """Fetch each known device status exactly once."""
@@ -236,7 +239,7 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
         status = (self.data or {}).get(serial_number) or {}
         return self._last_light.get(serial_number, status.get("light_sensor_level"))
 
-    def _fan_speed_to_send(self, serial_number: str, reported: Any) -> FanSpeed:
+    def fan_speed_to_send(self, serial_number: str, reported: Any) -> FanSpeed:
         """Return a fan speed the cloud accepts when the command names none."""
         if reported in SETTABLE_FAN_SPEEDS:
             return reported
@@ -262,7 +265,7 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
 
         mode = {
             "operating_mode": status.get("operating_mode"),
-            "fan_speed": self._fan_speed_to_send(
+            "fan_speed": self.fan_speed_to_send(
                 serial_number, status.get("fan_speed")
             ),
             "humidity_level": status.get("humidity_level"),
@@ -358,12 +361,18 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
 
     def _record_filter_reset(self, serial_number: str) -> None:
         self.filter_reset[serial_number] = dt_util.utcnow()
+        self.save_state()
+
+    @callback
+    def save_state(self) -> None:
+        """Save, in a moment, what the cloud does not keep."""
         self._store.async_delay_save(
             lambda: {
                 "filter_reset": {
                     serial: when.isoformat()
                     for serial, when in self.filter_reset.items()
-                }
+                },
+                "damp_air": self.moisture.as_dict(),
             },
             1,
         )

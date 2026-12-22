@@ -11,6 +11,7 @@ import {
   mdiCloudOffOutline,
   mdiPower,
   mdiThermometer,
+  mdiWaterOff,
   mdiWaterPercent,
   mdiWeatherNight,
   mdiWeatherSunny,
@@ -216,6 +217,17 @@ export function DeviceCard({
           </div>
 
           <div className="ak-flags">
+            {state.dampAir && (
+              <span
+                className="ak-flag is-info"
+                title={format(t.damp_hint, {
+                  indoor: state.dampAir.indoor == null ? "—" : formatNumber(state.dampAir.indoor, 1, language),
+                  outdoor: state.dampAir.outdoor == null ? "—" : formatNumber(state.dampAir.outdoor, 1, language),
+                })}
+              >
+                <Icon path={mdiWaterOff} size={16} /> {state.isOn ? t.damp_reduced : t.damp_stopped}
+              </span>
+            )}
             {state.humidityAlarm && (
               <span className="ak-flag is-warning">
                 <Icon path={mdiAlert} size={16} /> {t.humidity_alarm}

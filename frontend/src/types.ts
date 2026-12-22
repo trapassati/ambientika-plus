@@ -37,6 +37,7 @@ export type EntityRole =
   | "filter_status"
   | "humidity_alarm"
   | "night_alarm"
+  | "damp_air"
   | "filter_reset";
 
 export interface DeviceStatus {

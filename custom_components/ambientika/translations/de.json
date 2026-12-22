@@ -26,6 +26,36 @@
       "no_supported_devices_found": "Auf diesem Konto wurden keine Ambientika-Geräte gefunden."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Schutz vor feuchter Luft",
+        "description": "Die Lüftung wird gebremst, solange die Außenluft mehr Wasser enthält als die Raumluft, und kehrt danach in den vorherigen Modus zurück. Wähle einen Außensensor für Temperatur und einen für Feuchtigkeit, einen Wetterdienst oder beides: Das Wetter wird verwendet, wenn die Sensoren nicht antworten. Lass alle drei Felder leer, um den Schutz auszuschalten.",
+        "data": {
+          "outdoor_temperature": "Außentemperatur",
+          "outdoor_humidity": "Außenluftfeuchtigkeit",
+          "weather": "Wetter",
+          "damp_air_action": "Wenn die Außenluft feuchter ist",
+          "damp_air_margin": "Mindestunterschied"
+        },
+        "data_description": {
+          "damp_air_action": "Zum Verlangsamen wird die Wärmerückgewinnung auf niedriger Stufe verwendet.",
+          "damp_air_margin": "Wie viel mehr Wasser die Außenluft pro Kubikmeter enthalten muss, bevor der Schutz eingreift."
+        }
+      }
+    },
+    "error": {
+      "both_sensors": "Wähle entweder beide Sensoren, Temperatur und Feuchtigkeit, oder keinen."
+    }
+  },
+  "selector": {
+    "damp_air_action": {
+      "options": {
+        "stop": "Gerät anhalten",
+        "reduce": "Verlangsamen"
+      }
+    }
+  },
   "entity": {
     "binary_sensor": {
       "night_alarm": {
@@ -40,6 +70,9 @@
       },
       "connectivity": {
         "name": "Verbindung"
+      },
+      "damp_air_protection": {
+        "name": "Schutz vor feuchter Luft aktiv"
       }
     },
     "button": {
@@ -105,6 +138,11 @@
             }
           }
         }
+      }
+    },
+    "switch": {
+      "damp_air_protection": {
+        "name": "Schutz vor feuchter Luft"
       }
     }
   },
