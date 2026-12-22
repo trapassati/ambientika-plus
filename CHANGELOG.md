@@ -4,6 +4,24 @@ Each `## X.Y.Z` section becomes the notes of a GitHub release: when the version
 at the top changes on `main`, the release workflow publishes it. Keep it equal
 to `version` in `custom_components/ambientika/manifest.json`.
 
+## 1.7.0
+
+Several of these come from a comparison with the [manufacturer's integration](https://github.com/ambientika-eu/HomeAssistant-integration-for-Ambientika).
+
+### New
+- **Temperature (average)** and **Humidity (average)** sensors over the last 30 minutes. The device reverses its airflow all the time, so single readings jump; the averages suit dashboards and automations better.
+- **Twilight sensor sensitivity** select (off, low, high), for devices whose firmware has the setting.
+
+### Changed
+- Data is read every 30 seconds instead of every 5 minutes, several devices at a time.
+- A device keeps its last values until three readings in a row have failed. Before, a single failed reading made it unavailable.
+- A change you make stays visible until the device reports it, for up to 90 seconds.
+- Entities are tied to the serial number of the device, so renaming it in the Ambientika app no longer creates them a second time. Existing entities are moved at the first start: entity IDs, names and history stay the same. **Make a backup first: going back to 1.6 or older creates the entities a second time.**
+
+### Fixed
+- The fan speeds Night and Turbo, which the device chooses itself, are now shown. Before, changing the mode or humidity target while one was active set the fan to low.
+- Slave devices could be shown as masters in the panel.
+
 ## 1.6.0
 
 ### New

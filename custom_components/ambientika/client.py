@@ -48,11 +48,20 @@ class OperatingMode(IntEnum):
 
 
 class FanSpeed(IntEnum):
-    """The fan speed of the device."""
+    """The fan speed of the device.
+
+    Night and Turbo are chosen by the device itself, for example in Smart mode.
+    They are only reported: the cloud does not accept them in a command.
+    """
 
     Low = 0
     Medium = 1
     High = 2
+    Night = 3
+    Turbo = 4
+
+
+SETTABLE_FAN_SPEEDS = (FanSpeed.Low, FanSpeed.Medium, FanSpeed.High)
 
 
 class HumidityLevel(IntEnum):

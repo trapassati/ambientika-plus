@@ -77,6 +77,34 @@
       },
       "last_update": {
         "name": "Letzte Aktualisierung"
+      },
+      "temperature_avg": {
+        "name": "Temperatur (Mittelwert)"
+      },
+      "humidity_avg": {
+        "name": "Luftfeuchtigkeit (Mittelwert)"
+      }
+    },
+    "select": {
+      "light_sensor_level": {
+        "name": "Empfindlichkeit Dämmerungssensor",
+        "state": {
+          "off": "Aus",
+          "low": "Niedrig",
+          "high": "Hoch"
+        }
+      }
+    },
+    "climate": {
+      "climate": {
+        "state_attributes": {
+          "fan_mode": {
+            "state": {
+              "night": "Nacht",
+              "turbo": "Turbo"
+            }
+          }
+        }
       }
     }
   },

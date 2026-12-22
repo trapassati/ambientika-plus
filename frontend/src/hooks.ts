@@ -105,6 +105,12 @@ export function useDeviceState(hass: Hass, device: AmbientikaDevice) {
   };
 }
 
+/** The cloud says "Slave", "SlaveEqualMaster" or "SlaveOppositeMaster". */
+export function isSlave(device: AmbientikaDevice): boolean {
+  const role = device.status?.device_role ?? device.role;
+  return !!role && role.toLowerCase().startsWith("slave");
+}
+
 export function errorMessage(err: unknown): string {
   if (err && typeof err === "object" && "message" in err) {
     return String((err as { message: unknown }).message);

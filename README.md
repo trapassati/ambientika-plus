@@ -29,7 +29,7 @@
 - **Alerts** when a filter needs cleaning, a device goes offline or the cloud stops answering.
 - **A dashboard card** for each device, with the same look, to put in the view of each room.
 - **Ready for Home Assistant 2027**: no deprecated climate or config flow APIs.
-- **One request per device** every 5 minutes, shared by all its entities, instead of one per entity.
+- **One request per device** every 30 seconds, shared by all its entities, instead of one per entity.
 - **Logs in again by itself** when the Ambientika token expires, and asks for the new password if it changes.
 - **Its own cloud client**, on Home Assistant's shared connection, that tolerates fields missing from older or newer firmware.
 - **Temperature and humidity sensors** with long-term statistics, for history graphs and automations.
@@ -154,7 +154,7 @@ Go to **Settings > Devices & services > Add integration**, search for **Ambienti
 2. In the Marketplace (or HACS), remove the original **Ambientika** repository, keeping the integration configured, then add this one as described above.
 3. Restart Home Assistant.
 
-Because the domain and the unique IDs are the same, your devices, entities, dashboards and automations keep working. After the restart you get the panel and two new sensors per device (temperature and humidity).
+Existing entities are recognized and moved to their new unique IDs, so your devices, entities, dashboards and automations keep working. After the restart you get the panel and the additional sensors listed below.
 
 ## Entities
 
@@ -162,9 +162,10 @@ For each device:
 
 | Entity | Type | Notes |
 | --- | --- | --- |
-| Climate | `climate` | Power, mode (preset), fan speed (low, medium, high), humidity target (1 dry, 2 normal, 3 moist). Current temperature and humidity. |
+| Climate | `climate` | Power, mode (preset), fan speed (low, medium, high; night and turbo are shown when the device chooses them), humidity target (1 dry, 2 normal, 3 moist). Current temperature and humidity. |
 | Temperature | `sensor` | °C, with long-term statistics. |
 | Humidity | `sensor` | %, with long-term statistics. |
+| Temperature (average), Humidity (average) | `sensor` | Mean of the last 30 minutes. Steadier than single readings, which jump because the device keeps reversing its airflow. Unknown for the first minutes after a restart. |
 | Air quality | `sensor` | very good, good, medium, poor, bad. |
 | Filter status | `sensor` | good, medium, bad. |
 | Filter last cleaned | `sensor` | When the filter was last reset, from Home Assistant, the app or the device. The cloud does not report this date, so it is known from the first reset after installing 1.6.0. |
@@ -172,6 +173,7 @@ For each device:
 | Last update | `sensor` | Diagnostic. When the device last sent its status. |
 | Humidity alarm | `binary_sensor` | On when the device reports too much humidity. |
 | Twilight sensor | `binary_sensor` | On at night, as detected by the device. |
+| Twilight sensor sensitivity | `select` | Off, low, high. Only on devices whose firmware reports it. |
 | Reset filter | `button` | Tells the device the filter was cleaned or replaced. |
 
 Modes: Smart, Auto, Heat recovery, Night, Away, Surveillance, Timed extraction, Extraction, Intake, Master → slave flow, Slave → master flow, Off. Turning a device on restores the mode it had before it was switched off.
@@ -180,7 +182,7 @@ Modes: Smart, Auto, Heat recovery, Night, Away, Surveillance, Timed extraction, 
 
 - Everything goes through the **Ambientika cloud**: without internet, or when the cloud is down, the devices show as unavailable. There is no local API.
 - If the Ambientika **password changes**, Home Assistant asks for the new one under Settings > Devices & services, without removing the integration. Expired sessions are renewed on their own.
-- Data is read every **5 minutes**. The refresh button in the panel asks for new data right away.
+- Data is read every **30 seconds**. A device becomes unavailable after three failed readings in a row. The refresh button in the panel asks for new data right away.
 - A **slave** device follows the master of its zone, so some changes may be overridden by the master.
 
 ## Development
@@ -207,6 +209,6 @@ Contributions are welcome: see the [contribution guidelines](CONTRIBUTING.md).
 
 ## Credits
 
-Based on the [original integration](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika) and, up to 1.5.0, on the [ambientika_py](https://pypi.org/project/ambientika-py/) library. It includes the fixes proposed upstream in [#136](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/136), [#137](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/137), [#140](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/140), [#141](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/141) and [#142](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/142). Icons from [Material Design Icons](https://pictogrammers.com/library/mdi/).
+Based on the [original integration](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika) and, up to 1.5.0, on the [ambientika_py](https://pypi.org/project/ambientika-py/) library. It includes the fixes proposed upstream in [#136](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/136), [#137](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/137), [#140](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/140), [#141](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/141) and [#142](https://github.com/ambientika/HomeAssistant-integration-for-Ambientika/pull/142). Version 1.7.0 takes over ideas and the entity migration approach of the [manufacturer's integration](https://github.com/ambientika-eu/HomeAssistant-integration-for-Ambientika) (MIT, Südwind GmbH). Icons from [Material Design Icons](https://pictogrammers.com/library/mdi/).
 
 Not affiliated with or endorsed by Südwind or Ambientika. Released under the [MIT license](LICENSE).

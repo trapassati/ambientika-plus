@@ -2,7 +2,15 @@
 
 from __future__ import annotations
 
-from .client import Device, FanSpeed, HumidityLevel, OperatingMode
+from typing import Any
+
+from .client import (
+    SETTABLE_FAN_SPEEDS,
+    Device,
+    FanSpeed,
+    HumidityLevel,
+    OperatingMode,
+)
 
 from homeassistant.components.climate import ClimateEntity
 from homeassistant.components.climate.const import (
@@ -16,18 +24,14 @@ from homeassistant.components.climate.const import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 # from homeassistant.util.percentage import (
 # ordered_list_item_to_percentage,
 # percentage_to_ordered_list_item,
 # )
 
-from returns.result import Failure, Success
-
 from .const import (
     DOMAIN,
-    LOGGER,
     # ORDERED_NAMED_FAN_SPEEDS,
     # ORDERED_NAMED_HUMIDITY_LEVELS,
 )
@@ -38,9 +42,12 @@ FAN_SPEED_AMBIENTIKA_TO_HVAC = {
     FanSpeed.Low: FAN_LOW,
     FanSpeed.Medium: FAN_MEDIUM,
     FanSpeed.High: FAN_HIGH,
+    # Reported by the device, not settable.
+    FanSpeed.Night: "night",
+    FanSpeed.Turbo: "turbo",
 }
 FAN_SPEED_HVAC_TO_AMBIENTIKA = {
-    value: key for key, value in FAN_SPEED_AMBIENTIKA_TO_HVAC.items()
+    FAN_SPEED_AMBIENTIKA_TO_HVAC[speed]: speed for speed in SETTABLE_FAN_SPEEDS
 }
 HUMIDITY_LEVEL_TO_INT = {
     HumidityLevel.Dry: 1,
@@ -83,7 +90,7 @@ class AmbientikaClimate(AmbientikaCoordinatorEntity, ClimateEntity):
     @property
     def unique_id(self) -> str:
         """Return a unique ID."""
-        return f"climate_{self._device.name}_{self._device.serial_number}"
+        return f"{self._device.serial_number}_climate"
 
     @property
     def device_info(self) -> dict:
@@ -119,7 +126,7 @@ class AmbientikaClimate(AmbientikaCoordinatorEntity, ClimateEntity):
     @property
     def fan_modes(self) -> list[str] | None:
         """Return the list of available fan modes."""
-        return [FAN_SPEED_AMBIENTIKA_TO_HVAC[fan_speed] for fan_speed in FanSpeed]
+        return list(FAN_SPEED_HVAC_TO_AMBIENTIKA)
 
     @property
     def fan_mode(self) -> str | None:
@@ -266,67 +273,11 @@ class AmbientikaClimate(AmbientikaCoordinatorEntity, ClimateEntity):
         if not self._status:
             return
 
+        changes: dict[str, Any] = {}
         if operation_mode:
-            target_mode = OperatingMode[operation_mode]
-        else:
-            if self._status["operating_mode"] is not None:
-                target_mode = self._status["operating_mode"]
-            else:
-                target_mode = OperatingMode.Auto
-
+            changes["operating_mode"] = OperatingMode[operation_mode]
         if fan_mode:
-            target_speed = FanSpeed[FAN_SPEED_HVAC_TO_AMBIENTIKA[fan_mode].name]
-        else:
-            if self._status["fan_speed"] is not None:
-                target_speed = self._status["fan_speed"]
-            else:
-                target_speed = FanSpeed.Low
-
+            changes["fan_speed"] = FAN_SPEED_HVAC_TO_AMBIENTIKA[fan_mode]
         if humidity:
-            target_humidity = HUMIDITY_INT_TO_LEVEL[humidity]
-        else:
-            if self._status["humidity_level"] is not None:
-                target_humidity = self._status["humidity_level"]
-            else:
-                target_humidity = HumidityLevel.Normal
-
-        LOGGER.debug(
-            "Writing to device %s: mode %s, fan speed %s, humidity_level %s",
-            self._device.serial_number,
-            target_mode,
-            target_speed,
-            target_humidity,
-        )
-        mode = {
-            "operating_mode": target_mode,
-            "fan_speed": target_speed,
-            "humidity_level": target_humidity,
-        }
-        # Newer firmware: send the twilight sensor setting back unchanged.
-        if (light := self._status.get("light_sensor_level")) is not None:
-            mode["light_sensor_level"] = light
-        status = await self._device.change_mode(mode)
-        match status:
-            case Success(_):
-                LOGGER.debug(
-                    "Writing to device %s: success", self._device.serial_number
-                )
-                changes = {
-                    "operating_mode": target_mode,
-                    "fan_speed": target_speed,
-                    "humidity_level": target_humidity,
-                }
-                if target_mode != self._status["operating_mode"]:
-                    changes["last_operating_mode"] = self._status["operating_mode"]
-                self.coordinator.async_update_device_status(
-                    self._device.serial_number, **changes
-                )
-            case Failure(error):
-                LOGGER.error(
-                    "Writing to device %s: failed. %s",
-                    self._device.serial_number,
-                    error,
-                )
-                raise HomeAssistantError(
-                    f"Ambientika did not accept the change for {self._device.name}"
-                )
+            changes["humidity_level"] = HUMIDITY_INT_TO_LEVEL[humidity]
+        await self.coordinator.async_command(self._device, **changes)

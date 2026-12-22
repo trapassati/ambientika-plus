@@ -1,3 +1,4 @@
+import { isSlave } from "./hooks";
 import { format } from "./i18n";
 import { relativeTime, type PanelContext } from "./App";
 import { Icon, mdiOpenInNew } from "./icons";
@@ -38,7 +39,9 @@ export function Diagnostics({ ctx, data }: { ctx: PanelContext; data: DevicesRes
                   </td>
                   <td>
                     {account.update_interval
-                      ? format(t.minutes, { n: Math.round(account.update_interval / 60) })
+                      ? account.update_interval < 60
+                        ? format(t.seconds, { n: account.update_interval })
+                        : format(t.minutes, { n: Math.round(account.update_interval / 60) })
                       : "—"}
                   </td>
                 </tr>
@@ -76,7 +79,7 @@ export function Diagnostics({ ctx, data }: { ctx: PanelContext; data: DevicesRes
                   </td>
                   <td className="ak-mono">{device.serial_number}</td>
                   <td>
-                    {device.role?.toLowerCase() === "slave" ? t.slave : t.master} ·{" "}
+                    {isSlave(device) ? t.slave : t.master} ·{" "}
                     {format(t.zone, { zone: device.zone_index + 1 })}
                   </td>
                   <td>

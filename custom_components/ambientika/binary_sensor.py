@@ -65,7 +65,7 @@ class HumidityAlarmBinarySensor(BinarySensorBase):
     def __init__(self, coordinator: AmbientikaHub, device: Device) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, device)
-        self._attr_unique_id = f"{self._device.name}_humidity_alarm"
+        self._attr_unique_id = f"{self._device.serial_number}_humidity_alarm"
         LOGGER.debug(f"Creating AmbientikaBinarySensor: {self._device.name}")
 
     @property
@@ -89,7 +89,7 @@ class NightAlarmBinarySensor(BinarySensorBase):
     def __init__(self, coordinator: AmbientikaHub, device: Device) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, device)
-        self._attr_unique_id = f"{self._device.name}_night_alarm"
+        self._attr_unique_id = f"{self._device.serial_number}_night_alarm"
         LOGGER.debug(f"Creating AmbientikaBinarySensor: {self._device.name}")
 
     @property

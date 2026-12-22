@@ -14,12 +14,14 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from .api import AmbientikaApiClientAuthenticationError, AmbientikaApiClientError
 from .const import DOMAIN
 from .hub import AmbientikaHub
+from .migration import async_migrate_unique_ids
 from .panel import async_remove_panel, async_setup_panel
 
 PLATFORMS: list[Platform] = [
     Platform.BUTTON,
     Platform.BINARY_SENSOR,
     Platform.CLIMATE,
+    Platform.SELECT,
     Platform.SENSOR,
 ]
 
@@ -38,6 +40,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except AmbientikaApiClientError as err:
         # Cloud down at startup: Home Assistant retries later by itself.
         raise ConfigEntryNotReady(err) from err
+    async_migrate_unique_ids(hass, entry, hub.devices)
     hass.data[DOMAIN][entry.entry_id] = hub
 
     # https://developers.home-assistant.io/docs/integration_fetching_data#coordinated-single-api-poll-for-data-for-all-entities

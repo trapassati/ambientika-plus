@@ -77,6 +77,34 @@
       },
       "last_update": {
         "name": "Last update"
+      },
+      "temperature_avg": {
+        "name": "Temperature (average)"
+      },
+      "humidity_avg": {
+        "name": "Humidity (average)"
+      }
+    },
+    "select": {
+      "light_sensor_level": {
+        "name": "Twilight sensor sensitivity",
+        "state": {
+          "off": "Off",
+          "low": "Low",
+          "high": "High"
+        }
+      }
+    },
+    "climate": {
+      "climate": {
+        "state_attributes": {
+          "fan_mode": {
+            "state": {
+              "night": "Night",
+              "turbo": "Turbo"
+            }
+          }
+        }
       }
     }
   },

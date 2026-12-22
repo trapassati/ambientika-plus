@@ -46,7 +46,7 @@ class FilterResetButton(ButtonEntity):
         """Initialize the button."""
         self._device = device
         self._hub = hub
-        self._attr_unique_id = f"{self._device.name}_filter_reset"
+        self._attr_unique_id = f"{self._device.serial_number}_filter_reset"
 
     @property
     def device_info(self):

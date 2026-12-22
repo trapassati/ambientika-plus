@@ -108,17 +108,19 @@ def async_describe_devices(hass: HomeAssistant) -> list[dict[str, Any]]:
 
     for hub in _loaded_hubs(hass):
         data = hub.data or {}
+        device_ids = {
+            identifier[1]: item.id
+            for item in dr.async_entries_for_config_entry(
+                device_registry, hub.config_entry.entry_id
+            )
+            for identifier in item.identifiers
+            if identifier[0] == DOMAIN
+        }
         for device in hub.devices:
             serial = device.serial_number
             entities: dict[str, str] = {}
-            device_id = None
-            if device_entry := device_registry.async_get_device(
-                identifiers={(DOMAIN, serial)}
-            ):
-                device_id = device_entry.id
-                for entry in er.async_entries_for_device(
-                    entity_registry, device_entry.id
-                ):
+            if device_id := device_ids.get(serial):
+                for entry in er.async_entries_for_device(entity_registry, device_id):
                     role = ENTITY_ROLES.get((entry.domain, entry.translation_key))
                     if role and not entry.disabled_by:
                         entities[role] = entry.entity_id
