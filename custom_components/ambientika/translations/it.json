@@ -70,7 +70,9 @@
             "state": {
               "low": "Bassa",
               "medium": "Media",
-              "high": "Alta"
+              "high": "Alta",
+              "night": "Notte",
+              "turbo": "Turbo"
             }
           }
         }
@@ -106,6 +108,22 @@
       },
       "last_update": {
         "name": "Ultimo aggiornamento"
+      },
+      "temperature_avg": {
+        "name": "Temperatura (media)"
+      },
+      "humidity_avg": {
+        "name": "Umidità (media)"
+      }
+    },
+    "select": {
+      "light_sensor_level": {
+        "name": "Sensibilità sensore crepuscolare",
+        "state": {
+          "off": "Spento",
+          "low": "Bassa",
+          "high": "Alta"
+        }
       }
     }
   },

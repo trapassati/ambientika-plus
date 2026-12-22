@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { gsap } from "gsap";
 import { format } from "./i18n";
-import { useDeviceState, prefersReducedMotion } from "./hooks";
+import { isSlave as isSlaveDevice, useDeviceState, prefersReducedMotion } from "./hooks";
 import {
   Icon,
   mdiAirFilter,
@@ -139,7 +139,7 @@ export function DeviceCard({
 
   const airIndex = state.airQuality ? AIR_LEVELS.indexOf(state.airQuality) : -1;
   const filterBad = state.filterStatus === "bad";
-  const isSlave = device.role?.toLowerCase() === "slave";
+  const isSlave = isSlaveDevice(device);
 
   return (
     <article className={`ak-card${state.online ? "" : " is-offline"}${state.isOn ? " is-on" : ""}`}>
@@ -226,7 +226,12 @@ export function DeviceCard({
             </label>
 
             <div className="ak-field">
-              <span className="ak-label">{t.fan_speed}</span>
+              <span className="ak-label">
+                {t.fan_speed}
+                {/* Night and Turbo are chosen by the device, not selectable. */}
+                {state.fanMode && !state.fanModes.includes(state.fanMode) &&
+                  `: ${t.fan[state.fanMode] ?? state.fanMode}`}
+              </span>
               <Segmented
                 options={state.fanModes.map((name) => ({ value: name, label: t.fan[name] ?? name }))}
                 value={state.fanMode}

@@ -34,6 +34,11 @@ async def async_setup_entry(
     # https://github.com/DeebotUniverse/Deebot-4-Home-Assistant/blob/dev/custom_components/deebot/sensor.py#L79
     async_add_entities(TemperatureSensor(hub, device) for device in hub.devices)
     async_add_entities(HumiditySensor(hub, device) for device in hub.devices)
+    async_add_entities(
+        AverageSensor(hub, device, key)
+        for device in hub.devices
+        for key in ("temperature", "humidity")
+    )
     async_add_entities(AirQualitySensor(hub, device) for device in hub.devices)
     async_add_entities(FilterStatusSensor(hub, device) for device in hub.devices)
     async_add_entities(FilterResetSensor(hub, device) for device in hub.devices)
@@ -75,7 +80,7 @@ class TemperatureSensor(SensorBase):
     def __init__(self, coordinator: AmbientikaHub, device: Device) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, device)
-        self._attr_unique_id = f"{self._device.name}_temperature"
+        self._attr_unique_id = f"{self._device.serial_number}_temperature"
 
     @property
     def native_value(self):
@@ -96,13 +101,39 @@ class HumiditySensor(SensorBase):
     def __init__(self, coordinator: AmbientikaHub, device: Device) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, device)
-        self._attr_unique_id = f"{self._device.name}_humidity"
+        self._attr_unique_id = f"{self._device.serial_number}_humidity"
 
     @property
     def native_value(self):
         """State of the sensor."""
         if self._status:
             return self._status["humidity"]
+
+
+class AverageSensor(SensorBase):
+    """Temperature or humidity averaged over the last 30 minutes."""
+
+    _attr_has_entity_name = True
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 1
+
+    def __init__(self, coordinator: AmbientikaHub, device: Device, key: str) -> None:
+        """Initialize the sensor for "temperature" or "humidity"."""
+        super().__init__(coordinator, device)
+        self._key = key
+        self._attr_translation_key = f"{key}_avg"
+        self._attr_unique_id = f"{device.serial_number}_{key}_avg"
+        if key == "temperature":
+            self._attr_device_class = SensorDeviceClass.TEMPERATURE
+            self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+        else:
+            self._attr_device_class = SensorDeviceClass.HUMIDITY
+            self._attr_native_unit_of_measurement = PERCENTAGE
+
+    @property
+    def native_value(self) -> float | None:
+        """Return the average, unknown for the first minutes after a start."""
+        return self.coordinator.average(self._device.serial_number, self._key)
 
 
 class AirQualitySensor(SensorBase):
@@ -117,7 +148,7 @@ class AirQualitySensor(SensorBase):
     def __init__(self, coordinator: AmbientikaHub, device: Device) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, device)
-        self._attr_unique_id = f"{self._device.name}_air_quality"
+        self._attr_unique_id = f"{self._device.serial_number}_air_quality"
 
     @property
     def native_value(self):
@@ -139,7 +170,7 @@ class FilterStatusSensor(SensorBase):
     def __init__(self, coordinator: AmbientikaHub, device: Device) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, device)
-        self._attr_unique_id = f"{self._device.name}_filter_status"
+        self._attr_unique_id = f"{self._device.serial_number}_filter_status"
 
     @property
     def native_value(self):
@@ -186,5 +217,14 @@ class LastUpdateSensor(_TimestampSensor):
 
     @property
     def native_value(self):
-        """Return the time of the last status received."""
-        return self.coordinator.last_seen.get(self._device.serial_number)
+        """Return the time of the last status received.
+
+        While the device is online it moves in 5-minute steps, to keep the
+        recorder from storing a new state at every poll.
+        """
+        seen = self.coordinator.last_seen.get(self._device.serial_number)
+        if seen is None or self._status is None:
+            return seen
+        return seen.replace(
+            minute=seen.minute - seen.minute % 5, second=0, microsecond=0
+        )

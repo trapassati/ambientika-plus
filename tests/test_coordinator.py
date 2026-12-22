@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from returns.result import Failure, Success
 
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 
 from custom_components.ambientika.api import AmbientikaApiClientAuthenticationError
+from custom_components.ambientika.averages import SlidingAverage
 from custom_components.ambientika.binary_sensor import (
     ConnectivityBinarySensor,
     HumidityAlarmBinarySensor,
@@ -19,6 +21,7 @@ from custom_components.ambientika.client import (
     AuthenticationError,
     FanSpeed,
     HumidityLevel,
+    LightSensorLevel,
     OperatingMode,
 )
 from custom_components.ambientika.climate import AmbientikaClimate
@@ -64,7 +67,22 @@ def _hub(*devices: SimpleNamespace) -> AmbientikaHub:
     hub.filter_reset = {}
     hub._store = MagicMock()
     hub.data = None
+    hub._failures = {}
+    hub._averages = {}
+    hub._last_fan_speed = {}
+    hub._last_light = {}
+    hub._sent = {}
+    hub._command_locks = {}
+    hub.async_set_updated_data = lambda data: setattr(hub, "data", data)
     return hub
+
+
+def _climate(device: SimpleNamespace, status: dict) -> AmbientikaClimate:
+    """Return the climate entity of a device with a known status."""
+    hub = _hub(device)
+    hub.data = {device.serial_number: status}
+    hub.last_update_success = True
+    return AmbientikaClimate(hub, device)
 
 
 class _EntityCoordinator:
@@ -96,7 +114,7 @@ class AmbientikaCoordinatorTest(IsolatedAsyncioTestCase):
 
         device.status.assert_awaited_once_with()
         for entity in entities:
-            self.assertIs(entity.device_status, status)
+            self.assertEqual(entity.device_status, status)
             self.assertTrue(entity.available)
 
     async def test_missing_packet_makes_entities_unavailable_without_error(
@@ -128,7 +146,7 @@ class AmbientikaCoordinatorTest(IsolatedAsyncioTestCase):
 
         data = await hub._async_update_data()
 
-        self.assertIs(data["SERIAL-A"], online_status)
+        self.assertEqual(data["SERIAL-A"], online_status)
         self.assertIsNone(data["SERIAL-B"])
         online.status.assert_awaited_once_with()
         offline.status.assert_awaited_once_with()
@@ -148,7 +166,7 @@ class AmbientikaCoordinatorTest(IsolatedAsyncioTestCase):
             second_data = await hub._async_update_data()
 
         self.assertIsNone(first_data["SERIAL-A"])
-        self.assertIs(second_data["SERIAL-A"], status)
+        self.assertEqual(second_data["SERIAL-A"], status)
         self.assertEqual(device.status.await_count, 2)
         self.assertEqual(len(logs.output), 1)
 
@@ -190,32 +208,31 @@ class AmbientikaCoordinatorTest(IsolatedAsyncioTestCase):
         status = _status("SERIAL-A")
         device = _device("SERIAL-A", Success(status))
         device.change_mode.return_value = Success(None)
-        coordinator = _EntityCoordinator({"SERIAL-A": status})
-        entity = AmbientikaClimate(coordinator, device)
+        entity = _climate(device, status)
 
         await entity.async_set_device(operation_mode="Off")
 
         device.change_mode.assert_awaited_once()
-        coordinator.async_update_device_status.assert_called_once_with(
-            "SERIAL-A",
-            operating_mode=OperatingMode.Off,
-            fan_speed=FanSpeed.Low,
-            humidity_level=HumidityLevel.Normal,
-            last_operating_mode=OperatingMode.Auto,
+        self.assertEqual(
+            entity.device_status,
+            {
+                **status,
+                "operating_mode": OperatingMode.Off,
+                "last_operating_mode": OperatingMode.Auto,
+            },
         )
-        coordinator.async_request_refresh.assert_not_awaited()
+        device.status.assert_not_awaited()
 
     async def test_failed_write_raises(self) -> None:
         """Report a rejected write to the caller instead of failing silently."""
         status = _status("SERIAL-A")
         device = _device("SERIAL-A", Success(status))
         device.change_mode.return_value = Failure({"status_code": 500, "data": None})
-        coordinator = _EntityCoordinator({"SERIAL-A": status})
-        entity = AmbientikaClimate(coordinator, device)
+        entity = _climate(device, status)
 
         with self.assertRaises(HomeAssistantError):
             await entity.async_set_device(fan_mode="high")
-        coordinator.async_update_device_status.assert_not_called()
+        self.assertEqual(entity.device_status, status)
 
     async def test_zero_valued_settings_are_kept(self) -> None:
         """Smart mode and the Dry level (value 0) survive a fan speed change."""
@@ -225,7 +242,7 @@ class AmbientikaCoordinatorTest(IsolatedAsyncioTestCase):
         }
         device = _device("SERIAL-A", Success(status))
         device.change_mode.return_value = Success(None)
-        entity = AmbientikaClimate(_EntityCoordinator({"SERIAL-A": status}), device)
+        entity = _climate(device, status)
 
         await entity.async_set_device(fan_mode="high")
 
@@ -245,7 +262,7 @@ class AmbientikaCoordinatorTest(IsolatedAsyncioTestCase):
         }
         device = _device("SERIAL-A", Success(status))
         device.change_mode.return_value = Success(None)
-        entity = AmbientikaClimate(_EntityCoordinator({"SERIAL-A": status}), device)
+        entity = _climate(device, status)
 
         await entity.async_turn_on()
 
@@ -355,3 +372,125 @@ class AmbientikaNewEntitiesTest(IsolatedAsyncioTestCase):
         self.assertIsNone(climate.target_humidity)
         self.assertIsNone(climate.fan_mode)
         self.assertIsNone(AirQualitySensor(coordinator, device).native_value)
+
+
+class AmbientikaFanSpeedTest(IsolatedAsyncioTestCase):
+    """Night and Turbo are shown but never sent."""
+
+    async def _sent_speed(self, hub: AmbientikaHub, device: SimpleNamespace):
+        device.change_mode.return_value = Success(None)
+        await hub.async_command(device, humidity_level=HumidityLevel.Dry)
+        return device.change_mode.await_args.args[0]["fan_speed"]
+
+    async def test_last_settable_speed_is_sent_back(self) -> None:
+        """A change made during Night keeps the speed used before it."""
+        medium = {**_status("SERIAL-A"), "fan_speed": FanSpeed.Medium}
+        night = {**_status("SERIAL-A"), "fan_speed": FanSpeed.Night}
+        device = _device("SERIAL-A", None)
+        device.status.side_effect = [Success(medium), Success(night)]
+        hub = _hub(device)
+        hub.data = await hub._async_update_data()
+        hub.data = await hub._async_update_data()
+
+        self.assertEqual(AmbientikaClimate(hub, device).fan_mode, "night")
+        self.assertEqual(await self._sent_speed(hub, device), FanSpeed.Medium)
+
+    async def test_nearest_speed_when_none_is_known(self) -> None:
+        """Right after a start, Turbo is sent back as High."""
+        device = _device("SERIAL-A", None)
+        hub = _hub(device)
+        hub.data = {"SERIAL-A": {**_status("SERIAL-A"), "fan_speed": FanSpeed.Turbo}}
+        self.assertEqual(await self._sent_speed(hub, device), FanSpeed.High)
+
+    def test_only_three_speeds_are_offered(self) -> None:
+        """Night and Turbo are not in the list."""
+        entity = _climate(_device("SERIAL-A", None), _status("SERIAL-A"))
+        self.assertEqual(entity.fan_modes, ["low", "medium", "high"])
+
+
+class AmbientikaPollingTest(IsolatedAsyncioTestCase):
+    """Failed readings, sent values and averages."""
+
+    async def test_unavailable_after_three_failures(self) -> None:
+        """Two failed readings keep the values, the third gives up."""
+        status = _status("SERIAL-A")
+        device = _device("SERIAL-A", None)
+        device.status.side_effect = [Success(status), *[TimeoutError()] * 3]
+        hub = _hub(device)
+        shown = []
+        for _ in range(4):
+            hub.data = await hub._async_update_data()
+            shown.append(hub.data["SERIAL-A"])
+        self.assertEqual(shown, [status, status, status, None])
+        self.assertEqual(hub.device_error("SERIAL-A"), "exception:TimeoutError")
+
+    async def test_sent_value_stays_until_reported(self) -> None:
+        """An old status does not undo a change; after the grace time it does."""
+        status = _status("SERIAL-A")
+        device = _device("SERIAL-A", Success(status))
+        device.change_mode.return_value = Success(None)
+        hub = _hub(device)
+        hub.data = await hub._async_update_data()
+        await hub.async_command(device, operating_mode=OperatingMode.Night)
+
+        hub.data = await hub._async_update_data()
+        self.assertEqual(hub.data["SERIAL-A"]["operating_mode"], OperatingMode.Night)
+
+        with patch("custom_components.ambientika.hub.COMMAND_GRACE", -1):
+            hub.data = await hub._async_update_data()
+        self.assertEqual(hub.data["SERIAL-A"]["operating_mode"], OperatingMode.Auto)
+
+    async def test_light_level_of_a_device_that_is_off(self) -> None:
+        """The default a switched-off device reports is not sent back."""
+        on = {**_status("SERIAL-A"), "light_sensor_level": LightSensorLevel.Low}
+        off = {
+            **on,
+            "operating_mode": OperatingMode.Off,
+            "light_sensor_level": LightSensorLevel.Off,
+        }
+        device = _device("SERIAL-A", None)
+        device.status.side_effect = [Success(on), Success(off)]
+        device.change_mode.return_value = Success(None)
+        hub = _hub(device)
+        hub.data = await hub._async_update_data()
+        hub.data = await hub._async_update_data()
+
+        await hub.async_command(device, operating_mode=OperatingMode.Auto)
+
+        self.assertEqual(
+            device.change_mode.await_args.args[0]["light_sensor_level"],
+            LightSensorLevel.Low,
+        )
+
+    async def test_commands_sent_together_do_not_undo_each_other(self) -> None:
+        """The second command carries the change of the first."""
+        device = _device("SERIAL-A", None)
+
+        async def change_mode(mode: dict) -> Success:
+            await asyncio.sleep(0)
+            return Success(None)
+
+        device.change_mode.side_effect = change_mode
+        hub = _hub(device)
+        hub.data = {"SERIAL-A": _status("SERIAL-A")}
+
+        await asyncio.gather(
+            hub.async_command(device, operating_mode=OperatingMode.Night),
+            hub.async_command(device, fan_speed=FanSpeed.High),
+        )
+
+        last = device.change_mode.await_args.args[0]
+        self.assertEqual(last["operating_mode"], OperatingMode.Night)
+        self.assertEqual(last["fan_speed"], FanSpeed.High)
+
+    def test_average_is_weighted_by_time(self) -> None:
+        """Half the time at 40 and half at 60 is 50."""
+        average = SlidingAverage(max_gap=60)
+        average.add(40, 0)
+        self.assertIsNone(average.mean(30))
+        for now in range(30, 1800, 30):
+            average.add(40 if now < 900 else 60, now)
+        self.assertEqual(average.mean(1800), 50.0)
+        # Half an hour later the old readings are gone.
+        average.add(70, 3600)
+        self.assertIsNone(average.mean(3600))

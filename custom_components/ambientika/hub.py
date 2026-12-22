@@ -1,4 +1,4 @@
-"""A demonstration 'hub' that connects several devices.
+"""The connection to the Ambientika cloud, shared by all entities.
 
 References:
  - https://developers.home-assistant.io/docs/integration_fetching_data/#coordinated-single-api-poll-for-data-for-all-entities
@@ -7,8 +7,10 @@ References:
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping
 from datetime import datetime, timedelta
+import time
 from typing import Any
 
 from returns.result import Failure, Success
@@ -26,12 +28,30 @@ from homeassistant.util import dt as dt_util
 from .api import (
     AmbientikaApiClient,
     AmbientikaApiClientAuthenticationError,
-    AmbientikaApiClientError,
 )
-from .client import AuthenticationError, Device, DeviceStatus
+from .averages import SlidingAverage
+from .client import (
+    SETTABLE_FAN_SPEEDS,
+    AuthenticationError,
+    Device,
+    DeviceStatus,
+    FanSpeed,
+    HumidityLevel,
+    LightSensorLevel,
+    OperatingMode,
+)
 from .alerts import AlertManager
 from .const import DOMAIN, LOGGER
 
+
+POLL_INTERVAL = timedelta(seconds=30)
+# A device keeps its last values until this many readings in a row have failed:
+# the cloud now and then has no answer for a device that is online.
+FAILURES_UNTIL_UNAVAILABLE = 3
+PARALLEL_REQUESTS = 5
+# How long the values just sent are shown while the cloud still reports the
+# old ones.
+COMMAND_GRACE = 90.0
 
 MISSING_STATUS_PACKET = "Status packet not found!"
 
@@ -68,13 +88,23 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
         self._device_errors: dict[str, str] = {}
         self.last_seen: dict[str, datetime] = {}
         self.last_poll: datetime | None = None
+        self._failures: dict[str, int] = {}
+        self._averages: dict[tuple[str, str], SlidingAverage] = {}
+        # The last fan speed the cloud accepts back, and the last twilight
+        # sensor level seen while running (a device that is off reports a
+        # default).
+        self._last_fan_speed: dict[str, FanSpeed] = {}
+        self._last_light: dict[str, LightSensorLevel] = {}
+        # Values sent and not yet reported back: serial -> field -> (value, when)
+        self._sent: dict[str, dict[str, tuple[Any, float]]] = {}
+        self._command_locks: dict[str, asyncio.Lock] = {}
 
         super().__init__(
             hass=hass,
             logger=LOGGER,
             config_entry=entry,
             name=DOMAIN,
-            update_interval=timedelta(minutes=5),
+            update_interval=POLL_INTERVAL,
         )
         entry_id = self.config_entry.entry_id if self.config_entry else ""
         self.alerts = AlertManager(hass, entry_id)
@@ -101,47 +131,36 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
     async def _async_update_data(self) -> dict[str, DeviceStatus | None]:
         """Fetch each known device status exactly once."""
         LOGGER.debug("Fetching Ambientika device statuses.")
+        limit = asyncio.Semaphore(PARALLEL_REQUESTS)
+
+        async def read(device: Device) -> Any:
+            async with limit:
+                try:
+                    # The client logs in again by itself when the token expires.
+                    return await device.status()
+                except Exception as exception:  # noqa: BLE001
+                    return Failure(exception)
+
+        results = await asyncio.gather(*(read(device) for device in self.devices))
         statuses: dict[str, DeviceStatus | None] = {}
-
-        for device in self.devices:
+        for device, result in zip(self.devices, results, strict=True):
             serial_number = device.serial_number
-
-            try:
-                # The client logs in again by itself when the token expires.
-                result = await device.status()
-            except (
-                AuthenticationError,
-                AmbientikaApiClientAuthenticationError,
-            ) as exception:
-                raise ConfigEntryAuthFailed(exception) from exception
-            except AmbientikaApiClientError as exception:
-                statuses[serial_number] = None
-                self._report_device_error(serial_number, exception)
-                continue
-            except Exception as exception:
-                statuses[serial_number] = None
-                self._report_device_error(serial_number, exception)
-                continue
-
             match result:
                 case Success(status):
-                    statuses[serial_number] = status
-                    self._track_filter(serial_number, status)
-                    self._report_device_recovery(serial_number)
-                    self.last_seen[serial_number] = dt_util.utcnow()
-                case Failure(error) if _is_missing_status_packet(error):
-                    statuses[serial_number] = None
-                    self._report_missing_status(serial_number)
+                    statuses[serial_number] = self._take_status(serial_number, status)
+                case Failure(
+                    AuthenticationError()
+                    | AmbientikaApiClientAuthenticationError() as error
+                ):
+                    raise ConfigEntryAuthFailed(error) from error
                 case Failure(error) if _is_authentication_error(error):
                     raise ConfigEntryAuthFailed(
                         "Ambientika authentication failed while fetching device status"
                     )
                 case Failure(error):
-                    statuses[serial_number] = None
-                    self._report_device_error(serial_number, error)
+                    statuses[serial_number] = self._take_failure(serial_number, error)
                 case _:
-                    statuses[serial_number] = None
-                    self._report_device_error(
+                    statuses[serial_number] = self._take_failure(
                         serial_number, TypeError("Unexpected status response")
                     )
 
@@ -149,14 +168,153 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
         self.alerts.async_update(self.devices, statuses, self._device_errors)
         return statuses
 
+    def _take_status(self, serial_number: str, status: DeviceStatus) -> DeviceStatus:
+        """Record a status that arrived and return what the entities show."""
+        self._failures.pop(serial_number, None)
+        self._report_device_recovery(serial_number)
+        self.last_seen[serial_number] = dt_util.utcnow()
+
+        now = time.monotonic()
+        for key in ("temperature", "humidity"):
+            value = status.get(key)
+            if key == "humidity" and value is not None:
+                # A saturated sensor reports more than 100 %.
+                value = min(value, 100)
+            self._averages.setdefault(
+                (serial_number, key),
+                SlidingAverage(max_gap=2 * POLL_INTERVAL.total_seconds()),
+            ).add(value, now)
+
+        status = self._with_sent_values(serial_number, status, now)
+        if (fan_speed := status.get("fan_speed")) in SETTABLE_FAN_SPEEDS:
+            self._last_fan_speed[serial_number] = fan_speed
+        light = status.get("light_sensor_level")
+        if light is not None and (
+            status.get("operating_mode") != OperatingMode.Off
+            and light != LightSensorLevel.NotAvailable
+        ):
+            self._last_light[serial_number] = light
+        self._track_filter(serial_number, status)
+        return status
+
+    def _take_failure(self, serial_number: str, error: object) -> DeviceStatus | None:
+        """Keep the last status for a few failed readings, then give it up."""
+        count = self._failures.get(serial_number, 0) + 1
+        self._failures[serial_number] = count
+        previous = (self.data or {}).get(serial_number)
+        if previous is not None and count < FAILURES_UNTIL_UNAVAILABLE:
+            LOGGER.debug(
+                "Reading %d of %d failed for Ambientika device %s",
+                count,
+                FAILURES_UNTIL_UNAVAILABLE,
+                self._masked_serial(serial_number),
+            )
+            return previous
+        if _is_missing_status_packet(error):
+            self._report_missing_status(serial_number)
+        else:
+            self._report_device_error(serial_number, error)
+        return None
+
+    def _with_sent_values(
+        self, serial_number: str, status: DeviceStatus, now: float
+    ) -> DeviceStatus:
+        """Put values just sent over a status that does not have them yet."""
+        sent = self._sent.get(serial_number, {})
+        for key, (value, when) in list(sent.items()):
+            if status.get(key) == value or now - when > COMMAND_GRACE:
+                del sent[key]
+        return {**status, **{key: value for key, (value, _) in sent.items()}}
+
+    def average(self, serial_number: str, key: str) -> float | None:
+        """Return the mean "temperature" or "humidity" of the last 30 minutes."""
+        average = self._averages.get((serial_number, key))
+        return average.mean(time.monotonic()) if average else None
+
+    def light_sensor_level(self, serial_number: str) -> LightSensorLevel | None:
+        """Return the sensitivity the twilight sensor is set to, if known."""
+        status = (self.data or {}).get(serial_number) or {}
+        return self._last_light.get(serial_number, status.get("light_sensor_level"))
+
+    def _fan_speed_to_send(self, serial_number: str, reported: Any) -> FanSpeed:
+        """Return a fan speed the cloud accepts when the command names none."""
+        if reported in SETTABLE_FAN_SPEEDS:
+            return reported
+        if (last := self._last_fan_speed.get(serial_number)) is not None:
+            return last
+        return FanSpeed.High if reported == FanSpeed.Turbo else FanSpeed.Low
+
+    async def async_command(self, device: Device, **changes: Any) -> None:
+        """Change some settings of a device, sending the others back unchanged.
+
+        One command at a time per device: each one fills in the settings it
+        does not name from the result of the one before.
+        """
+        lock = self._command_locks.setdefault(device.serial_number, asyncio.Lock())
+        async with lock:
+            await self._async_send(device, changes)
+
+    async def _async_send(self, device: Device, changes: dict[str, Any]) -> None:
+        serial_number = device.serial_number
+        status = (self.data or {}).get(serial_number)
+        if status is None:
+            raise HomeAssistantError(f"{device.name} is not available")
+
+        mode = {
+            "operating_mode": status.get("operating_mode"),
+            "fan_speed": self._fan_speed_to_send(
+                serial_number, status.get("fan_speed")
+            ),
+            "humidity_level": status.get("humidity_level"),
+            **changes,
+        }
+        if mode["operating_mode"] is None:
+            mode["operating_mode"] = OperatingMode.Auto
+        if mode["humidity_level"] is None:
+            mode["humidity_level"] = HumidityLevel.Normal
+        # Newer firmware: the twilight sensor setting has to be sent along.
+        if "light_sensor_level" not in mode and (
+            (light := self.light_sensor_level(serial_number)) is not None
+        ):
+            mode["light_sensor_level"] = light
+
+        LOGGER.debug("Writing to %s: %s", self._masked_serial(serial_number), mode)
+        match await device.change_mode(mode):
+            case Success(_):
+                pass
+            case failure:
+                LOGGER.error(
+                    "Writing to %s failed: %s",
+                    self._masked_serial(serial_number),
+                    failure,
+                )
+                raise HomeAssistantError(
+                    f"Ambientika did not accept the change for {device.name}"
+                )
+
+        applied = dict(changes)
+        # Night and Turbo stay as reported unless the command sets a speed.
+        if applied.get("operating_mode", status.get("operating_mode")) != status.get(
+            "operating_mode"
+        ):
+            applied["last_operating_mode"] = status.get("operating_mode")
+        if "light_sensor_level" in changes:
+            self._last_light[serial_number] = changes["light_sensor_level"]
+        if "fan_speed" in changes:
+            self._last_fan_speed[serial_number] = changes["fan_speed"]
+        self.async_update_device_status(serial_number, **applied)
+
     @callback
     def async_update_device_status(self, serial_number: str, **changes: Any) -> None:
         """Apply a confirmed write to the shared status right away.
 
-        The cloud can take a while to report the new state, so an immediate
-        refresh could show the old values again. The next regular poll
-        replaces this with what the device reports.
+        The cloud can take a while to report the new state, so the values are
+        kept over the next polls until it does, for COMMAND_GRACE at most.
         """
+        now = time.monotonic()
+        self._sent.setdefault(serial_number, {}).update(
+            {key: (value, now) for key, value in changes.items()}
+        )
         data = dict(self.data or {})
         if (status := data.get(serial_number)) is None:
             return
