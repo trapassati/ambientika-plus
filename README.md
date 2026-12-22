@@ -39,7 +39,7 @@
 
 ### Overview
 
-One card per device with temperature, humidity, air quality, filter state, humidity alarm and day/night. From the card you can change the mode, fan speed and humidity target, turn the unit on or off, and reset the filter (after a confirmation). With two or more devices, a bar at the top sets the mode or turns every online device on or off at once.
+One card per device with a fan that turns at the current speed level, temperature, humidity, air quality, filter state, humidity alarm and day/night. From the card you can change the mode, fan speed and humidity target, turn the unit on or off, and reset the filter (after a confirmation). With two or more devices, a bar at the top sets the mode or turns every online device on or off at once.
 
 Offline devices are shown as such, with the reason reported by the cloud.
 
@@ -48,11 +48,11 @@ Offline devices are shown as such, with the reason reported by the cloud.
   <img src="docs/images/mobile.png" alt="The overview on a phone, in Italian" width="24%">
 </p>
 
-The panel follows the Home Assistant theme (light or dark) and the language of your profile, and works on phones and in the companion app.
+The panel follows the Home Assistant theme (fonts, sizes and colors, light or dark) and the language of your profile, and works on phones and in the companion app.
 
 ### History
 
-Temperature and humidity for the last 24 hours, 7 days or 30 days, with the air quality as a coloured band. Hover or tap for the exact values. The 7 and 30 day ranges use Home Assistant long-term statistics, which the recorder keeps indefinitely.
+Temperature and humidity for the last 24 hours, 7 days or 30 days, each in its own plot on the same time axis, with the air quality as a coloured band. Hover, tap or use the arrow keys for the exact values. The 24 hour range shows a 30 minute average, because single readings jump when the airflow reverses. The 7 and 30 day ranges use Home Assistant long-term statistics, which the recorder keeps indefinitely.
 
 <p align="center">
   <img src="docs/images/history.png" alt="Seven days of temperature and humidity for one device">

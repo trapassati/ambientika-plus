@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { gsap } from "gsap";
+import { AIR_LEVELS } from "./chart-data";
 import { format } from "./i18n";
-import { isSlave as isSlaveDevice, useDeviceState, prefersReducedMotion } from "./hooks";
+import { Fan } from "./Fan";
+import { formatNumber, isSlave as isSlaveDevice, useDeviceState, prefersReducedMotion } from "./hooks";
 import {
   Icon,
   mdiAirFilter,
@@ -13,10 +15,10 @@ import {
   mdiWeatherNight,
   mdiWeatherSunny,
 } from "./icons";
+import { Segmented } from "./Segmented";
 import type { PanelContext } from "./App";
 import type { AmbientikaDevice } from "./types";
 
-const AIR_LEVELS = ["bad", "poor", "medium", "good", "very_good"];
 const HUMIDITY_LEVELS = [1, 2, 3];
 
 export function Overview({ ctx, devices }: { ctx: PanelContext; devices: AmbientikaDevice[] }) {
@@ -129,6 +131,7 @@ export function DeviceCard({
   const { hass, t, run } = ctx;
   const state = useDeviceState(hass, device);
   const [confirming, setConfirming] = useState(false);
+  const airRef = useRef<HTMLDivElement>(null);
   const climate = device.entities.climate;
   const room = device.name;
   const place = device.room && device.room !== device.name ? device.room : null;
@@ -140,26 +143,40 @@ export function DeviceCard({
   const airIndex = state.airQuality ? AIR_LEVELS.indexOf(state.airQuality) : -1;
   const filterBad = state.filterStatus === "bad";
   const isSlave = isSlaveDevice(device);
+  const language = hass.locale?.language ?? hass.language;
+  const speed = state.isOn ? (state.fanMode ? t.fan[state.fanMode] ?? state.fanMode : "—") : t.off;
+
+  // The air quality bar fills up step by step when the level changes.
+  useLayoutEffect(() => {
+    if (!airRef.current || prefersReducedMotion()) return;
+    const tween = gsap.fromTo(
+      airRef.current.querySelectorAll(".is-filled"),
+      { scaleX: 0 },
+      { scaleX: 1, duration: 0.35, ease: "power2.out", stagger: 0.07, clearProps: "transform" },
+    );
+    return () => {
+      tween.revert();
+    };
+  }, [airIndex, state.online]);
 
   return (
-    <article className={`ak-card${state.online ? "" : " is-offline"}${state.isOn ? " is-on" : ""}`}>
+    <article className={`ak-card ak-device${state.online ? "" : " is-offline"}${state.isOn ? " is-on" : ""}`}>
       <header className="ak-card-header">
         <div>
           <h3 className="ak-card-title">{room}</h3>
-          {place && <div className="ak-muted ak-small">{place}</div>}
-          <div className="ak-chips">
-            <span className={`ak-chip ${state.online ? "is-ok" : "is-muted"}`}>
-              {state.online ? (state.isOn ? t.online : t.off) : t.offline}
-            </span>
-            <span className="ak-chip is-muted" title={isSlave ? t.slave_hint : undefined}>
-              {isSlave ? t.slave : t.master} · {format(t.zone, { zone: device.zone_index + 1 })}
-            </span>
+          <div className="ak-card-subtitle" title={isSlave ? t.slave_hint : undefined}>
+            {[place, isSlave ? t.slave : t.master, format(t.zone, { zone: device.zone_index + 1 })]
+              .filter(Boolean)
+              .join(" · ")}
           </div>
         </div>
         <button
           className={`ak-power${state.isOn ? " is-on" : ""}`}
           disabled={disabled}
-          onClick={() => call(state.isOn ? "turn_off" : "turn_on")}
+          onClick={(event) => {
+            press(event.currentTarget);
+            call(state.isOn ? "turn_off" : "turn_on");
+          }}
           aria-label={state.isOn ? t.turn_off : t.turn_on}
           title={state.isOn ? t.turn_off : t.turn_on}
         >
@@ -174,14 +191,20 @@ export function DeviceCard({
         </div>
       ) : (
         <>
-          <div className="ak-metrics">
-            <Metric icon={mdiThermometer} label={t.temperature} value={state.temperature} unit="°C" digits={1} />
-            <Metric icon={mdiWaterPercent} label={t.humidity} value={state.humidity} unit="%" digits={0} />
+          <div className="ak-hero">
+            <div className="ak-hero-fan">
+              <Fan on={state.isOn} speed={state.fanMode} label={`${t.fan_speed}: ${speed}`} />
+              <span className="ak-hero-speed">{speed}</span>
+            </div>
+            <div className="ak-metrics">
+              <Metric kind="temp" label={t.temperature} value={state.temperature} unit="°C" digits={1} language={language} />
+              <Metric kind="hum" label={t.humidity} value={state.humidity} unit="%" digits={0} language={language} />
+            </div>
           </div>
 
           <div className="ak-row">
             <span className="ak-label">{t.air_quality}</span>
-            <div className="ak-air" role="meter" aria-valuemin={0} aria-valuemax={4} aria-valuenow={airIndex}>
+            <div className="ak-air" ref={airRef} role="meter" aria-valuemin={0} aria-valuemax={4} aria-valuenow={airIndex}>
               {AIR_LEVELS.map((level, index) => (
                 <span
                   key={level}
@@ -226,12 +249,7 @@ export function DeviceCard({
             </label>
 
             <div className="ak-field">
-              <span className="ak-label">
-                {t.fan_speed}
-                {/* Night and Turbo are chosen by the device, not selectable. */}
-                {state.fanMode && !state.fanModes.includes(state.fanMode) &&
-                  `: ${t.fan[state.fanMode] ?? state.fanMode}`}
-              </span>
+              <span className="ak-label">{t.fan_speed}</span>
               <Segmented
                 options={state.fanModes.map((name) => ({ value: name, label: t.fan[name] ?? name }))}
                 value={state.fanMode}
@@ -289,35 +307,43 @@ export function DeviceCard({
   );
 }
 
+/** A short squeeze that answers the press before the cloud does. */
+function press(element: HTMLElement) {
+  if (prefersReducedMotion()) return;
+  gsap.fromTo(element, { scale: 0.86 }, { scale: 1, duration: 0.6, ease: "elastic.out(1, 0.5)", clearProps: "transform" });
+}
+
 function Metric({
-  icon,
+  kind,
   label,
   value,
   unit,
   digits,
+  language,
 }: {
-  icon: string;
+  kind: "temp" | "hum";
   label: string;
   value: number | null;
   unit: string;
   digits: number;
+  language: string;
 }) {
   return (
     <div className="ak-metric">
-      <Icon path={icon} size={20} className="ak-metric-icon" />
-      <div>
-        <div className="ak-metric-value">
-          {value == null ? "—" : <AnimatedNumber value={value} digits={digits} />}
-          <span className="ak-metric-unit">{value == null ? "" : unit}</span>
-        </div>
-        <div className="ak-label">{label}</div>
+      <div className="ak-metric-label">
+        <Icon path={kind === "temp" ? mdiThermometer : mdiWaterPercent} size={18} className={`is-${kind}`} />
+        {label}
+      </div>
+      <div className="ak-metric-value">
+        {value == null ? "—" : <AnimatedNumber value={value} digits={digits} language={language} />}
+        <span className="ak-metric-unit">{value == null ? "" : unit}</span>
       </div>
     </div>
   );
 }
 
 /** Counts from the previous value to the new one when the reading changes. */
-function AnimatedNumber({ value, digits }: { value: number; digits: number }) {
+function AnimatedNumber({ value, digits, language }: { value: number; digits: number; language: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const previous = useRef(value);
 
@@ -327,7 +353,7 @@ function AnimatedNumber({ value, digits }: { value: number; digits: number }) {
     const from = previous.current;
     previous.current = value;
     if (from === value || prefersReducedMotion()) {
-      element.textContent = value.toFixed(digits);
+      element.textContent = formatNumber(value, digits, language);
       return;
     }
     const counter = { n: from };
@@ -336,65 +362,15 @@ function AnimatedNumber({ value, digits }: { value: number; digits: number }) {
       duration: 0.8,
       ease: "power2.out",
       onUpdate: () => {
-        element.textContent = counter.n.toFixed(digits);
+        element.textContent = formatNumber(counter.n, digits, language);
       },
     });
-    gsap.fromTo(element, { color: "var(--primary-color)" }, { color: "inherit", duration: 1.2 });
     return () => {
       tween.kill();
     };
-  }, [value, digits]);
+  }, [value, digits, language]);
 
-  return <span ref={ref}>{value.toFixed(digits)}</span>;
-}
-
-function Segmented({
-  options,
-  value,
-  disabled,
-  onChange,
-}: {
-  options: { value: string; label: string }[];
-  value: string | undefined;
-  disabled?: boolean;
-  onChange: (value: string) => void;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const index = options.findIndex((option) => option.value === value);
-
-  // The highlight slides to the selected option.
-  useLayoutEffect(() => {
-    const container = ref.current;
-    if (!container) return;
-    const thumb = container.querySelector<HTMLElement>(".ak-seg-thumb");
-    const target = container.querySelectorAll<HTMLElement>(".ak-seg-option")[index];
-    if (!thumb) return;
-    if (!target) {
-      gsap.set(thumb, { autoAlpha: 0 });
-      return;
-    }
-    const props = { x: target.offsetLeft, width: target.offsetWidth, autoAlpha: 1 };
-    if (prefersReducedMotion()) gsap.set(thumb, props);
-    else gsap.to(thumb, { ...props, duration: 0.35, ease: "power3.out" });
-  }, [index, options.length]);
-
-  return (
-    <div className={`ak-seg${disabled ? " is-disabled" : ""}`} ref={ref} role="radiogroup">
-      <span className="ak-seg-thumb" />
-      {options.map((option) => (
-        <button
-          key={option.value}
-          role="radio"
-          aria-checked={option.value === value}
-          className={`ak-seg-option${option.value === value ? " is-active" : ""}`}
-          disabled={disabled}
-          onClick={() => option.value !== value && onChange(option.value)}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
-  );
+  return <span ref={ref}>{formatNumber(value, digits, language)}</span>;
 }
 
 export function ConfirmDialog({
