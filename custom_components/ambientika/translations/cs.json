@@ -147,6 +147,15 @@
       },
       "humidity_avg": {
         "name": "Vlhkost (průměr)"
+      },
+      "filter_reset_status": {
+        "name": "Stav resetu filtru",
+        "state": {
+          "idle": "Připraven",
+          "running": "Probíhá",
+          "confirmed": "Potvrzen",
+          "unconfirmed": "Nepotvrzen"
+        }
       }
     },
     "select": {
@@ -177,7 +186,8 @@
         },
         "abort": {
           "not_loaded": "Integrace Ambientika není načtena.",
-          "reset_failed": "Ambientika reset filtru nepřijala. Zkuste to později."
+          "reset_failed": "Ambientika reset filtru nepřijala. Zkuste to později.",
+          "reset_unconfirmed": "{device}: reset filtru nebyl potvrzen. Zkuste to později. Pokud jde o slave, resetujte také filtr masteru jeho zóny."
         }
       }
     },
@@ -188,6 +198,11 @@
     "cloud_alert": {
       "title": "Cloud Ambientika neodpovídá",
       "description": "Cloud Ambientika neodpovídá už {minutes} min, takže žádné zařízení nelze číst ani ovládat. Zpráva zmizí, jakmile cloud znovu odpoví."
+    }
+  },
+  "exceptions": {
+    "filter_reset_unconfirmed": {
+      "message": "{device}: reset filtru nebyl potvrzen. Zkuste to později. Pokud jde o slave, resetujte také filtr masteru jeho zóny."
     }
   }
 }

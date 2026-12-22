@@ -147,6 +147,15 @@
       },
       "humidity_avg": {
         "name": "Luftfuktighet (medelvärde)"
+      },
+      "filter_reset_status": {
+        "name": "Status för filteråterställning",
+        "state": {
+          "idle": "Redo",
+          "running": "Pågår",
+          "confirmed": "Bekräftad",
+          "unconfirmed": "Obekräftad"
+        }
       }
     },
     "select": {
@@ -177,7 +186,8 @@
         },
         "abort": {
           "not_loaded": "Ambientika-integrationen är inte inläst.",
-          "reset_failed": "Ambientika godkände inte filteråterställningen. Försök igen senare."
+          "reset_failed": "Ambientika godkände inte filteråterställningen. Försök igen senare.",
+          "reset_unconfirmed": "{device} har inte bekräftat filteråterställningen. Försök igen senare. Om det är en slave, återställ även filtret på mastern i dess zon."
         }
       }
     },
@@ -188,6 +198,11 @@
     "cloud_alert": {
       "title": "Ambientika-molnet svarar inte",
       "description": "Ambientika-molnet har inte svarat på {minutes} minuter, så inga enheter kan avläsas eller styras. Meddelandet försvinner när molnet svarar igen."
+    }
+  },
+  "exceptions": {
+    "filter_reset_unconfirmed": {
+      "message": "{device} har inte bekräftat filteråterställningen. Försök igen senare. Om det är en slave, återställ även filtret på mastern i dess zon."
     }
   }
 }

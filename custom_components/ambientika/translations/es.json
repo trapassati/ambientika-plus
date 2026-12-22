@@ -147,6 +147,15 @@
       },
       "humidity_avg": {
         "name": "Humedad (media)"
+      },
+      "filter_reset_status": {
+        "name": "Estado del restablecimiento del filtro",
+        "state": {
+          "idle": "Listo",
+          "running": "En curso",
+          "confirmed": "Confirmado",
+          "unconfirmed": "Sin confirmar"
+        }
       }
     },
     "select": {
@@ -177,7 +186,8 @@
         },
         "abort": {
           "not_loaded": "La integración Ambientika no está cargada.",
-          "reset_failed": "Ambientika no ha aceptado el restablecimiento del filtro. Inténtalo más tarde."
+          "reset_failed": "Ambientika no ha aceptado el restablecimiento del filtro. Inténtalo más tarde.",
+          "reset_unconfirmed": "{device} no ha confirmado el restablecimiento del filtro. Inténtalo más tarde. Si es un slave, restablece también el filtro del master de su zona."
         }
       }
     },
@@ -188,6 +198,11 @@
     "cloud_alert": {
       "title": "La nube de Ambientika no responde",
       "description": "La nube de Ambientika lleva {minutes} minutos sin responder, por lo que no se puede leer ni controlar ningún dispositivo. Este aviso desaparece cuando la nube vuelva a responder."
+    }
+  },
+  "exceptions": {
+    "filter_reset_unconfirmed": {
+      "message": "{device} no ha confirmado el restablecimiento del filtro. Inténtalo más tarde. Si es un slave, restablece también el filtro del master de su zona."
     }
   }
 }

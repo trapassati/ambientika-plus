@@ -75,7 +75,11 @@ export const cs: Strings = {
   reset_filter_confirm: "Resetovat filtr v {room}? Udělejte to až po jeho vyčištění nebo výměně.",
   cancel: "Zrušit",
   confirm: "Resetovat",
-  filter_reset_done: "Reset filtru odeslán do {room}",
+  filter_checking: "Ověřuje se reset filtru…",
+  filter_reset_confirmed: "Reset filtru potvrzen: {room}",
+  filter_reset_unconfirmed:
+    "{device}: reset filtru nebyl potvrzen. Zkuste to později. Pokud jde o slave, resetujte také filtr masteru jeho zóny.",
+  firmware: "Firmware",
   action_failed: "Akce se nezdařila: {error}",
   all_devices: "Všechna zařízení",
   apply_to_all: "Použít na všechna",

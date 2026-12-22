@@ -72,7 +72,7 @@ Schedules are ordinary Home Assistant automations (ids starting with `ambientika
 
 ### Diagnostics
 
-When the last poll happened and whether it worked, plus for each device its serial number, master/slave role and zone, last mode, last status and any cloud error. Each row links to the device page.
+When the last poll happened and whether it worked, plus for each device its serial number, master/slave role and zone, firmware versions (if the cloud reports them), last mode, last status and any cloud error. Each row links to the device page.
 
 <p align="center">
   <img src="docs/images/diagnostics.png" alt="Diagnostics with the account polling state and one row per device">
@@ -206,6 +206,7 @@ For each device:
 | Air quality | `sensor` | very good, good, medium, poor, bad. |
 | Filter status | `sensor` | good, medium, bad. |
 | Filter last cleaned | `sensor` | When the filter was last reset, from Home Assistant, the app or the device. The cloud does not report this date, so it is known from the first reset after installing 1.6.0. |
+| Filter reset status | `sensor` | Diagnostic. Outcome of the last reset from Home Assistant: idle, running, confirmed, unconfirmed. Idle after a restart. |
 | Connection | `binary_sensor` | Diagnostic. On while the cloud has a status for the device; stays readable when the device is offline, with the reason in the `error` attribute. |
 | Last update | `sensor` | Diagnostic. When the device last sent its status. |
 | Humidity alarm | `binary_sensor` | On when the device reports too much humidity. |
@@ -213,7 +214,7 @@ For each device:
 | Twilight sensor sensitivity | `select` | Off, low, high. Only on devices whose firmware reports it. |
 | Damp air protection | `switch` | Leaves this device out of the [damp air protection](#damp-air-protection) when off. Only with an outdoor source configured, not on slaves. |
 | Damp air protection active | `binary_sensor` | On while the device is held back. Attributes: `indoor_water` and `outdoor_water` in g/m³, `overridden` when you chose to ventilate anyway. |
-| Reset filter | `button` | Tells the device the filter was cleaned or replaced. |
+| Reset filter | `button` | Tells the device the filter was cleaned or replaced, then checks for about half a minute that it reports a good filter. An automation that presses it gets an error if it does not. |
 
 Modes: Smart, Auto, Heat recovery, Night, Away, Surveillance, Timed extraction, Extraction, Intake, Master → slave flow, Slave → master flow, Off. Turning a device on restores the mode it had before it was switched off.
 

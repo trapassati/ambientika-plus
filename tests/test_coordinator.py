@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -26,7 +27,11 @@ from custom_components.ambientika.client import (
 )
 from custom_components.ambientika.climate import AmbientikaClimate
 from custom_components.ambientika.const import LOGGER
-from custom_components.ambientika.hub import AmbientikaHub
+from custom_components.ambientika.hub import (
+    FILTER_RESET_CHECKS,
+    FIRMWARE_INTERVAL,
+    AmbientikaHub,
+)
 from custom_components.ambientika.moisture import MoistureGuard
 from custom_components.ambientika.sensor import AirQualitySensor, LastUpdateSensor
 
@@ -38,6 +43,8 @@ def _device(serial_number: str, result: object) -> SimpleNamespace:
         name=f"Device {serial_number}",
         status=AsyncMock(return_value=result),
         change_mode=AsyncMock(),
+        reset_filter=AsyncMock(return_value=Success(None)),
+        firmware={"controller": "1.0", "radio": None, "radio_at": None},
     )
 
 
@@ -66,6 +73,14 @@ def _hub(*devices: SimpleNamespace) -> AmbientikaHub:
     hub.last_poll = None
     hub.alerts = MagicMock()
     hub.filter_reset = {}
+    hub.filter_reset_state = {}
+    hub._filter_tasks = {}
+    hub._firmware_checked = time.monotonic()
+    hub.hass = MagicMock()
+    hub.config_entry = MagicMock()
+    hub.config_entry.async_create_background_task = lambda hass, coro, name: (
+        asyncio.create_task(coro)
+    )
     hub._store = MagicMock()
     hub.data = None
     hub._failures = {}
@@ -318,29 +333,113 @@ class AmbientikaNewEntitiesTest(IsolatedAsyncioTestCase):
 
         self.assertEqual(hub.filter_reset, {})
 
-    async def test_reset_from_home_assistant_is_recorded(self) -> None:
-        """The button and the repair record the reset."""
-        device = _device("SERIAL-A", Success(_status("SERIAL-A")))
-        device.reset_filter = AsyncMock(return_value=Success(None))
+    def _dirty(self, *results: object) -> tuple[AmbientikaHub, SimpleNamespace]:
+        """Return a hub whose device has a bad filter and then answers this."""
+        device = _device("SERIAL-A", None)
+        device.status.side_effect = list(results)
         hub = _hub(device)
-        hub.async_update_device_status = MagicMock()
+        hub.data = {"SERIAL-A": {**_status("SERIAL-A"), "filters_status": "Bad"}}
+        return hub, device
 
-        await hub.async_reset_filter("SERIAL-A")
+    async def test_reset_is_recorded_once_the_device_confirms(self) -> None:
+        """Failed and old readings are read again until the filter is good."""
+        bad = Success({**_status("SERIAL-A"), "filters_status": "Bad"})
+        hub, device = self._dirty(bad, TimeoutError(), Success(_status("SERIAL-A")))
+        states = []
+        hub.async_update_listeners.side_effect = lambda: states.append(
+            hub.filter_reset_state["SERIAL-A"]
+        )
 
+        with patch("asyncio.sleep", AsyncMock()):
+            await hub.async_reset_filter("SERIAL-A")
+
+        self.assertEqual(states, ["running"])
+        self.assertEqual(hub.filter_reset_state["SERIAL-A"], "confirmed")
+        self.assertEqual(hub.data["SERIAL-A"]["filters_status"], "Good")
         self.assertIn("SERIAL-A", hub.filter_reset)
+        self.assertEqual(hub._filter_tasks, {})
         hub.alerts.async_filter_reset.assert_called_once_with(device)
+
+    async def test_reset_the_device_ignores_is_an_error(self) -> None:
+        """The alert, the status and the date stay as they were."""
+        bad = Success({**_status("SERIAL-A"), "filters_status": "Bad"})
+        hub, device = self._dirty(*[bad] * len(FILTER_RESET_CHECKS))
+
+        with (
+            patch("asyncio.sleep", AsyncMock()),
+            self.assertRaises(HomeAssistantError) as raised,
+        ):
+            await hub.async_reset_filter("SERIAL-A")
+
+        self.assertEqual(raised.exception.translation_key, "filter_reset_unconfirmed")
+        self.assertEqual(hub.filter_reset_state["SERIAL-A"], "unconfirmed")
+        self.assertEqual(hub.data["SERIAL-A"]["filters_status"], "Bad")
+        self.assertEqual(hub.filter_reset, {})
+        hub.alerts.async_filter_reset.assert_not_called()
+
+        # The device catches up later.
+        device.status.side_effect = None
+        device.status.return_value = Success(_status("SERIAL-A"))
+        await hub._async_update_data()
+        self.assertEqual(hub.filter_reset_state["SERIAL-A"], "confirmed")
+        self.assertIn("SERIAL-A", hub.filter_reset)
+
+    async def test_second_press_joins_the_first(self) -> None:
+        """Two presses send one reset."""
+        hub, device = self._dirty(Success(_status("SERIAL-A")))
+        with patch("custom_components.ambientika.hub.FILTER_RESET_CHECKS", (0,)):
+            await asyncio.gather(
+                hub.async_reset_filter("SERIAL-A"), hub.async_reset_filter("SERIAL-A")
+            )
+        device.reset_filter.assert_awaited_once()
+
+    async def test_good_filter_needs_no_check(self) -> None:
+        """Cleaning a filter early is recorded right away."""
+        device = _device("SERIAL-A", None)
+        hub = _hub(device)
+        hub.data = {"SERIAL-A": _status("SERIAL-A")}
+        await hub.async_reset_filter("SERIAL-A")
+        device.status.assert_not_awaited()
+        self.assertIn("SERIAL-A", hub.filter_reset)
 
     async def test_refused_reset_raises(self) -> None:
         """A refused reset is an error and records nothing."""
-        device = _device("SERIAL-A", Success(_status("SERIAL-A")))
-        device.reset_filter = AsyncMock(
-            return_value=Failure({"status_code": 500, "data": None})
-        )
-        hub = _hub(device)
+        for outcome in (
+            {"return_value": Failure({"status_code": 500, "data": None})},
+            {"side_effect": HomeAssistantError("down")},
+        ):
+            with self.subTest(outcome=outcome):
+                hub, device = self._dirty()
+                device.reset_filter = AsyncMock(**outcome)
+                with self.assertRaises(HomeAssistantError):
+                    await hub.async_reset_filter("SERIAL-A")
+                self.assertEqual(hub.filter_reset, {})
+                self.assertEqual(hub.filter_reset_state["SERIAL-A"], "idle")
 
-        with self.assertRaises(HomeAssistantError):
-            await hub.async_reset_filter("SERIAL-A")
-        self.assertEqual(hub.filter_reset, {})
+    async def test_firmware_is_read_again(self) -> None:
+        """A new version reaches the device registry; a failure keeps the old."""
+        device = _device("SERIAL-A", Success(_status("SERIAL-A")))
+        hub = _hub(device)
+        new = {"controller": "2.0", "radio": None, "radio_at": None}
+        hub.client = MagicMock()
+        hub.client.client.devices = AsyncMock(
+            return_value=[SimpleNamespace(serial_number="SERIAL-A", firmware=new)]
+        )
+        with patch("custom_components.ambientika.hub.dr.async_get") as registry:
+            await hub._async_update_data()
+            await asyncio.sleep(0)
+            hub.client.client.devices.assert_not_awaited()
+
+            hub._firmware_checked -= FIRMWARE_INTERVAL
+            await hub._async_update_data()
+            await asyncio.sleep(0)
+        self.assertEqual(device.firmware, new)
+        update = registry.return_value.async_update_device
+        self.assertEqual(update.call_args.kwargs, {"sw_version": "2.0"})
+
+        hub.client.client.devices.side_effect = TimeoutError
+        await hub.async_refresh_firmware()
+        self.assertEqual(device.firmware, new)
 
     def test_connectivity_stays_available_when_offline(self) -> None:
         """The connection sensor shows offline instead of unavailable."""

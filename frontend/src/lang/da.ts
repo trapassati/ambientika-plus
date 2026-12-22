@@ -75,7 +75,11 @@ export const da: Strings = {
   reset_filter_confirm: "Nulstil filteret i {room}? Gør det kun, når det er rengjort eller udskiftet.",
   cancel: "Annuller",
   confirm: "Nulstil",
-  filter_reset_done: "Filternulstilling sendt til {room}",
+  filter_checking: "Kontrollerer filternulstillingen…",
+  filter_reset_confirmed: "{room} har bekræftet filternulstillingen",
+  filter_reset_unconfirmed:
+    "{device} har ikke bekræftet filternulstillingen. Prøv igen senere. Hvis det er en slave, skal du også nulstille filteret på masteren i dens zone.",
+  firmware: "Firmware",
   action_failed: "Handlingen mislykkedes: {error}",
   all_devices: "Alle enheder",
   apply_to_all: "Anvend på alle",

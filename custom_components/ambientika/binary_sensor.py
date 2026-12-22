@@ -15,7 +15,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, LOGGER
-from .entity import AmbientikaCoordinatorEntity, async_add_when_protected
+from .entity import AmbientikaCoordinatorEntity, async_add_when_protected, device_info
 from .hub import AmbientikaHub
 
 
@@ -45,15 +45,8 @@ class BinarySensorBase(AmbientikaCoordinatorEntity, BinarySensorEntity):
 
     @property
     def device_info(self):
-        # TODO: move this to a common base class shared with climate.py
         """Return information to link this entity with the correct device."""
-        return {
-            "identifiers": {(DOMAIN, self._device.serial_number)},
-            "name": self._device.name,
-            "manufacturer": "SUEDWIND",
-            "model": "Ambientika",
-            "serial_number": self._device.serial_number,
-        }
+        return device_info(self._device)
 
 
 class HumidityAlarmBinarySensor(BinarySensorBase):

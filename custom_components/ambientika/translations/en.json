@@ -116,6 +116,15 @@
       },
       "humidity_avg": {
         "name": "Humidity (average)"
+      },
+      "filter_reset_status": {
+        "name": "Filter reset status",
+        "state": {
+          "idle": "Idle",
+          "running": "Running",
+          "confirmed": "Confirmed",
+          "unconfirmed": "Unconfirmed"
+        }
       }
     },
     "select": {
@@ -158,7 +167,8 @@
         },
         "abort": {
           "not_loaded": "The Ambientika integration is not loaded.",
-          "reset_failed": "Ambientika did not accept the filter reset. Try again later."
+          "reset_failed": "Ambientika did not accept the filter reset. Try again later.",
+          "reset_unconfirmed": "{device} has not confirmed the filter reset. Try again later. If it is a slave, reset the filter of the master of its zone too."
         }
       }
     },
@@ -169,6 +179,11 @@
     "cloud_alert": {
       "title": "Ambientika cloud not responding",
       "description": "The Ambientika cloud has not answered for {minutes} minutes, so no device can be read or controlled. This message goes away when the cloud answers again."
+    }
+  },
+  "exceptions": {
+    "filter_reset_unconfirmed": {
+      "message": "{device} has not confirmed the filter reset. Try again later. If it is a slave, reset the filter of the master of its zone too."
     }
   }
 }

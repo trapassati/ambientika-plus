@@ -75,7 +75,11 @@ export const fr: Strings = {
   reset_filter_confirm: "Réinitialiser le filtre de {room} ? Faites-le seulement après l'avoir nettoyé ou remplacé.",
   cancel: "Annuler",
   confirm: "Réinitialiser",
-  filter_reset_done: "Réinitialisation du filtre envoyée à {room}",
+  filter_checking: "Vérification de la réinitialisation du filtre…",
+  filter_reset_confirmed: "{room} a confirmé la réinitialisation du filtre",
+  filter_reset_unconfirmed:
+    "{device} n'a pas confirmé la réinitialisation du filtre. Réessayez plus tard. Si c'est un slave, réinitialisez aussi le filtre du master de sa zone.",
+  firmware: "Micrologiciel",
   action_failed: "Échec de l'opération : {error}",
   all_devices: "Tous les appareils",
   apply_to_all: "Appliquer à tous",

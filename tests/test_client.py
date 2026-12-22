@@ -94,7 +94,17 @@ class _Cloud:
         if headers["Authorization"] != f"Bearer {self.valid_token}":
             return _Response(401, None)
         if path == "house/houses-info":
-            return _Response(200, [{"houseId": 7}])
+            listed = {"serialNumber": "SN1", "microFwVersion": "1.0"}
+            return _Response(
+                200,
+                [
+                    {
+                        "houseId": 7,
+                        "zones": [{"rooms": [{"devices": [listed]}]}],
+                        "geminiDevices": None,
+                    }
+                ],
+            )
         if path == "house/house-complete-info":
             return _Response(
                 200,
@@ -108,6 +118,8 @@ class _Cloud:
                                     "serialNumber": "SN1",
                                     "name": "Sala",
                                     "role": "Master",
+                                    "microFwVersion": None,
+                                    "radioFwVersion": "2.3",
                                 }
                             ],
                         }
@@ -160,6 +172,11 @@ class ClientTest(IsolatedAsyncioTestCase):
         self.assertEqual([d.serial_number for d in devices], ["SN1"])
         self.assertEqual(
             (devices[0].house_name, devices[0].room_name), ("Casa", "Sala")
+        )
+        # One version from each of the two answers, and one in neither.
+        self.assertEqual(
+            devices[0].firmware,
+            {"controller": "1.0", "radio": "2.3", "radio_at": None},
         )
 
     async def test_wrong_password(self) -> None:

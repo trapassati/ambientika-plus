@@ -147,6 +147,15 @@
       },
       "humidity_avg": {
         "name": "Luftfugtighed (gennemsnit)"
+      },
+      "filter_reset_status": {
+        "name": "Status for filternulstilling",
+        "state": {
+          "idle": "Klar",
+          "running": "I gang",
+          "confirmed": "Bekræftet",
+          "unconfirmed": "Ikke bekræftet"
+        }
       }
     },
     "select": {
@@ -177,7 +186,8 @@
         },
         "abort": {
           "not_loaded": "Ambientika-integrationen er ikke indlæst.",
-          "reset_failed": "Ambientika accepterede ikke filternulstillingen. Prøv igen senere."
+          "reset_failed": "Ambientika accepterede ikke filternulstillingen. Prøv igen senere.",
+          "reset_unconfirmed": "{device} har ikke bekræftet filternulstillingen. Prøv igen senere. Hvis det er en slave, skal du også nulstille filteret på masteren i dens zone."
         }
       }
     },
@@ -188,6 +198,11 @@
     "cloud_alert": {
       "title": "Ambientika-skyen svarer ikke",
       "description": "Ambientika-skyen har ikke svaret i {minutes} minutter, så ingen enheder kan aflæses eller styres. Beskeden forsvinder, når skyen svarer igen."
+    }
+  },
+  "exceptions": {
+    "filter_reset_unconfirmed": {
+      "message": "{device} har ikke bekræftet filternulstillingen. Prøv igen senere. Hvis det er en slave, skal du også nulstille filteret på masteren i dens zone."
     }
   }
 }

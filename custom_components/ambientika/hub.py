@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Mapping
 from datetime import datetime, timedelta
+from enum import StrEnum
 import time
 from typing import Any
 
@@ -20,6 +21,7 @@ from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
@@ -54,7 +56,27 @@ PARALLEL_REQUESTS = 5
 # old ones.
 COMMAND_GRACE = 90.0
 
+# The cloud accepts a filter reset without saying whether the device carried it
+# out, so the status is read again, after each of these waits in seconds.
+FILTER_RESET_CHECKS = (4, 8, 12, 12)
+# Devices update their firmware by themselves.
+FIRMWARE_INTERVAL = 6 * 3600.0
+
 MISSING_STATUS_PACKET = "Status packet not found!"
+
+
+class FilterResetState(StrEnum):
+    """What is known about the last filter reset asked from Home Assistant."""
+
+    IDLE = "idle"
+    RUNNING = "running"
+    CONFIRMED = "confirmed"
+    UNCONFIRMED = "unconfirmed"
+
+
+def firmware_version(device: Device) -> str | None:
+    """Return the version to show as the firmware of a device."""
+    return device.firmware["controller"] or device.firmware["radio"]
 
 
 def _is_missing_status_packet(error: object) -> bool:
@@ -99,6 +121,10 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
         # Values sent and not yet reported back: serial -> field -> (value, when)
         self._sent: dict[str, dict[str, tuple[Any, float]]] = {}
         self._command_locks: dict[str, asyncio.Lock] = {}
+
+        self.filter_reset_state: dict[str, FilterResetState] = {}
+        self._filter_tasks: dict[str, asyncio.Task[bool]] = {}
+        self._firmware_checked = time.monotonic()
 
         super().__init__(
             hass=hass,
@@ -167,9 +193,37 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
                         serial_number, TypeError("Unexpected status response")
                     )
 
+        if time.monotonic() - self._firmware_checked >= FIRMWARE_INTERVAL:
+            self._firmware_checked = time.monotonic()
+            self.config_entry.async_create_background_task(
+                self.hass, self.async_refresh_firmware(), f"{DOMAIN} firmware"
+            )
+
         self.last_poll = dt_util.utcnow()
         self.alerts.async_update(self.devices, statuses, self._device_errors)
         return statuses
+
+    async def async_refresh_firmware(self) -> None:
+        """Read the firmware versions again; keep the old ones if that fails."""
+        try:
+            latest = await self.client.client.devices()
+        except Exception as error:  # noqa: BLE001
+            LOGGER.debug("Could not read the firmware versions: %s", error)
+            return
+        firmware = {device.serial_number: device.firmware for device in latest}
+        registry = dr.async_get(self.hass)
+        for device in self.devices:
+            new = firmware.get(device.serial_number)
+            if new is None or new == device.firmware:
+                continue
+            device.firmware = new
+            entry = registry.async_get_device(
+                identifiers={(DOMAIN, device.serial_number)}
+            )
+            if entry is not None:
+                registry.async_update_device(
+                    entry.id, sw_version=firmware_version(device)
+                )
 
     def _take_status(self, serial_number: str, status: DeviceStatus) -> DeviceStatus:
         """Record a status that arrived and return what the entities show."""
@@ -325,29 +379,107 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
         self.async_set_updated_data(data)
 
     async def async_reset_filter(self, serial_number: str) -> None:
-        """Tell the cloud the filter was cleaned, and update the status."""
+        """Reset the filter of a device and check that the device did it.
+
+        Raises HomeAssistantError if the cloud refuses the reset, or if the
+        device does not report a good filter within about half a minute.
+        """
         device = next(
             (d for d in self.devices if d.serial_number == serial_number), None
         )
         if device is None:
             raise HomeAssistantError(f"Unknown Ambientika device {serial_number}")
 
-        response = await device.reset_filter()
-        match response:
-            case Success(data):
-                LOGGER.debug("Filter reset for %s: %s", serial_number, data)
-            case _:
-                LOGGER.error(
-                    "Filter reset for %s failed: %s",
-                    self._masked_serial(serial_number),
-                    response,
-                )
-                raise HomeAssistantError(
-                    f"Ambientika did not accept the filter reset for {device.name}"
-                )
+        # A second press while the first is being checked waits for its result.
+        task = self._filter_tasks.get(serial_number)
+        if task is None:
+            task = self.config_entry.async_create_background_task(
+                self.hass,
+                self._async_reset_and_check(device),
+                f"{DOMAIN} filter reset",
+            )
+            self._filter_tasks[serial_number] = task
+            task.add_done_callback(lambda _: self._filter_tasks.pop(serial_number))
+        # The check goes on if whoever asked for the reset goes away.
+        await asyncio.wait([task])
+        if task.cancelled() or not task.result():
+            raise HomeAssistantError(
+                f"{device.name} has not confirmed the filter reset",
+                translation_domain=DOMAIN,
+                translation_key="filter_reset_unconfirmed",
+                translation_placeholders={"device": device.name},
+            )
+
+    async def _async_reset_and_check(self, device: Device) -> bool:
+        """Send the reset; return whether the device reports a good filter."""
+        serial_number = device.serial_number
+        before = (self.data or {}).get(serial_number) or {}
+        previous_state = self.filter_reset_state.get(
+            serial_number, FilterResetState.IDLE
+        )
+        self._set_filter_reset_state(serial_number, FilterResetState.RUNNING)
+        try:
+            response = await device.reset_filter()
+        except Exception:
+            self._set_filter_reset_state(serial_number, previous_state)
+            raise
+        if not isinstance(response, Success):
+            LOGGER.error(
+                "Filter reset for %s failed: %s",
+                self._masked_serial(serial_number),
+                response,
+            )
+            self._set_filter_reset_state(serial_number, previous_state)
+            raise HomeAssistantError(
+                f"Ambientika did not accept the filter reset for {device.name}"
+            )
+
+        # A filter that was good before has nothing to show for the reset.
+        done = before.get("filters_status") == "Good"
+        for delay in () if done else FILTER_RESET_CHECKS:
+            await asyncio.sleep(delay)
+            if await self._async_filter_is_good(device):
+                done = True
+                break
+
+        if not done:
+            LOGGER.warning(
+                "The filter reset for %s was sent, but the device does not report "
+                "a good filter",
+                self._masked_serial(serial_number),
+            )
+            self._set_filter_reset_state(serial_number, FilterResetState.UNCONFIRMED)
+            return False
+
         self._record_filter_reset(serial_number)
-        self.async_update_device_status(serial_number, filters_status="Good")
+        self.filter_reset_state[serial_number] = FilterResetState.CONFIRMED
         self.alerts.async_filter_reset(device)
+        data = dict(self.data or {})
+        if (status := data.get(serial_number)) is not None:
+            data[serial_number] = {**status, "filters_status": "Good"}
+            self.async_set_updated_data(data)
+        else:
+            self.async_update_listeners()
+        return True
+
+    async def _async_filter_is_good(self, device: Device) -> bool:
+        """Read the filter status from the cloud right now."""
+        try:
+            result = await device.status()
+        except Exception as error:  # noqa: BLE001
+            LOGGER.debug("Could not check the filter reset: %s", error)
+            return False
+        return (
+            isinstance(result, Success)
+            and result.unwrap().get("filters_status") == "Good"
+        )
+
+    @callback
+    def _set_filter_reset_state(
+        self, serial_number: str, state: FilterResetState
+    ) -> None:
+        self.filter_reset_state[serial_number] = state
+        self.async_update_listeners()
 
     def _track_filter(self, serial_number: str, status: DeviceStatus) -> None:
         """Record a reset made outside Home Assistant (app or device)."""
@@ -358,6 +490,11 @@ class AmbientikaHub(DataUpdateCoordinator[dict[str, DeviceStatus | None]]):
             and status.get("filters_status") == "Good"
         ):
             self._record_filter_reset(serial_number)
+            # The device took longer than the check waited.
+            if self.filter_reset_state.get(serial_number) == (
+                FilterResetState.UNCONFIRMED
+            ):
+                self.filter_reset_state[serial_number] = FilterResetState.CONFIRMED
 
     def _record_filter_reset(self, serial_number: str) -> None:
         self.filter_reset[serial_number] = dt_util.utcnow()

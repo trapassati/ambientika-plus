@@ -2,7 +2,7 @@ import { isSlave } from "./hooks";
 import { format } from "./i18n";
 import { relativeTime, type PanelContext } from "./App";
 import { Icon, mdiOpenInNew } from "./icons";
-import type { DevicesResponse } from "./types";
+import type { AmbientikaDevice, DevicesResponse } from "./types";
 
 export function Diagnostics({ ctx, data }: { ctx: PanelContext; data: DevicesResponse }) {
   const { hass, t } = ctx;
@@ -60,6 +60,7 @@ export function Diagnostics({ ctx, data }: { ctx: PanelContext; data: DevicesRes
                 <th />
                 <th>{t.serial}</th>
                 <th>{t.role}</th>
+                <th>{t.firmware}</th>
                 <th>{t.last_mode}</th>
                 <th>{t.last_seen}</th>
                 <th>{t.filter_reset}</th>
@@ -81,6 +82,9 @@ export function Diagnostics({ ctx, data }: { ctx: PanelContext; data: DevicesRes
                   <td>
                     {isSlave(device) ? t.slave : t.master} ·{" "}
                     {format(t.zone, { zone: device.zone_index + 1 })}
+                  </td>
+                  <td>
+                    <Firmware device={device} />
                   </td>
                   <td>
                     {device.status?.last_operating_mode
@@ -116,5 +120,18 @@ export function Diagnostics({ ctx, data }: { ctx: PanelContext; data: DevicesRes
       </section>
       <p className="ak-muted ak-small ak-note">{t.cloud_note}</p>
     </div>
+  );
+}
+
+/** The controller version first, then the ones of the radio module. */
+function Firmware({ device }: { device: AmbientikaDevice }) {
+  const { controller, radio, radio_at } = device.firmware ?? {};
+  if (!controller && !radio && !radio_at) return <>—</>;
+  return (
+    <>
+      {controller}
+      {radio && <div className="ak-muted ak-small">Radio {radio}</div>}
+      {radio_at && <div className="ak-muted ak-small">Radio AT {radio_at}</div>}
+    </>
   );
 }

@@ -75,7 +75,11 @@ export const sv: Strings = {
   reset_filter_confirm: "Återställa filtret i {room}? Gör det bara när det har rengjorts eller bytts.",
   cancel: "Avbryt",
   confirm: "Återställ",
-  filter_reset_done: "Filteråterställning skickad till {room}",
+  filter_checking: "Kontrollerar filteråterställningen…",
+  filter_reset_confirmed: "{room} har bekräftat filteråterställningen",
+  filter_reset_unconfirmed:
+    "{device} har inte bekräftat filteråterställningen. Försök igen senare. Om det är en slave, återställ även filtret på mastern i dess zon.",
+  firmware: "Firmware",
   action_failed: "Åtgärden misslyckades: {error}",
   all_devices: "Alla enheter",
   apply_to_all: "Använd på alla",

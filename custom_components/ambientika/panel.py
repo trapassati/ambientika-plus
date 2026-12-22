@@ -38,6 +38,7 @@ ENTITY_ROLES: dict[tuple[str, str | None], str] = {
     ("binary_sensor", "night_alarm"): "night_alarm",
     ("binary_sensor", "damp_air_protection"): "damp_air",
     ("button", "filter_reset"): "filter_reset",
+    ("sensor", "filter_reset_status"): "filter_reset_status",
 }
 
 
@@ -143,6 +144,8 @@ def async_describe_devices(hass: HomeAssistant) -> list[dict[str, Any]]:
                     "error": hub.device_error(serial),
                     "last_seen": last_seen.isoformat() if last_seen else None,
                     "filter_reset": filter_reset.isoformat() if filter_reset else None,
+                    "filter_reset_state": hub.filter_reset_state.get(serial, "idle"),
+                    "firmware": device.firmware,
                     "status": (
                         {key: _enum_name(value) for key, value in status.items()}
                         if status
