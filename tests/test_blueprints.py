@@ -1,0 +1,498 @@
+"""Run the blueprints as real automations against simulated units."""
+
+# ruff: noqa: D101, D102, D107
+
+import asyncio
+from datetime import timedelta
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+
+from homeassistant import loader
+from homeassistant.bootstrap import async_load_base_functionality
+from homeassistant.config_entries import ConfigEntries
+from homeassistant.const import MAJOR_VERSION
+from homeassistant.core import Context, CoreState, HomeAssistant, State
+from homeassistant.helpers import restore_state
+from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
+from homeassistant.util.yaml import load_yaml
+
+BLUEPRINTS = Path(__file__).parent.parent / "blueprints/automation/ambientika"
+UNIT = "climate.bath"
+OTHER = "climate.bedroom"
+WINDOW = "binary_sensor.window"
+HUMIDITY = "sensor.bath_humidity"
+SLEEP = "input_boolean.sleep"
+
+
+class Units:
+    """Climate services that behave like the integration's."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+        self.last: dict[str, str] = {}
+        self.calls: list[tuple[str, str]] = []
+        for name in ("set_preset_mode", "set_fan_mode", "turn_on", "turn_off"):
+            hass.services.async_register("climate", name, self._handle)
+
+    def show(self, unit, preset, fan="medium", context=None, held=None):
+        """Show a state; `held` is what the damp air protection will restore."""
+        attributes = {"preset_mode": preset, "fan_mode": fan}
+        if held:
+            attributes["held_mode"], attributes["held_fan_mode"] = held
+        state = "off" if preset == "Off" else "fan_only"
+        self.hass.states.async_set(unit, state, attributes, context=context)
+
+    def release(self, unit):
+        """End the damp air protection of a unit."""
+        attributes = self.hass.states.get(unit).attributes
+        self.show(unit, attributes["held_mode"], attributes["held_fan_mode"])
+
+    async def _handle(self, call):
+        ids = call.data["entity_id"]
+        for unit in [ids] if isinstance(ids, str) else ids:
+            now = self.hass.states.get(unit)
+            preset, fan = now.attributes["preset_mode"], now.attributes["fan_mode"]
+            self.calls.append((unit, call.service))
+            wanted = call.data.get("preset_mode")
+            if held := now.attributes.get("held_mode"):
+                held = (held, now.attributes["held_fan_mode"])
+                if call.service == "set_fan_mode":
+                    held = (held[0], call.data["fan_mode"])
+                elif call.service == "set_preset_mode" and wanted != "TimedExpulsion":
+                    held = (wanted, held[1])
+                elif call.service == "set_preset_mode":
+                    preset = wanted
+                if call.service != "turn_off":
+                    self.show(unit, preset, fan, call.context, held)
+                    continue
+            if call.service == "set_fan_mode":
+                fan = call.data["fan_mode"]
+                assert fan in ("low", "medium", "high"), fan
+            else:
+                before = preset
+                preset = {
+                    "turn_off": "Off",
+                    "turn_on": self.last.get(unit, "Auto"),
+                }.get(call.service) or call.data["preset_mode"]
+                if before != preset:
+                    self.last[unit] = before
+            self.show(unit, preset, fan, call.context)
+
+
+class BlueprintTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        target = Path(self.dir.name) / "blueprints/automation/ambientika"
+        shutil.copytree(BLUEPRINTS, target)
+        # Do not wait a minute for the humidity trigger.
+        shower = target / "after_shower.yaml"
+        text = shower.read_text()
+        self.assertIn("minutes: 1\n    id: humid", text)
+        shower.write_text(
+            text.replace(
+                "minutes: 1\n    id: humid", "minutes: 0\n    id: humid"
+            ).replace("seconds: 30", "seconds: 0.02")
+        )
+
+        self.hass = hass = HomeAssistant(self.dir.name)
+        hass.config_entries = ConfigEntries(hass, {})
+        loader.async_setup(hass)
+        await async_load_base_functionality(hass)
+        self.units = Units(hass)
+        self.units.show(UNIT, "Smart")
+        self.units.show(OTHER, "Off")
+
+    async def asyncTearDown(self):
+        await self.hass.async_stop(force=True)
+        self.dir.cleanup()
+
+    async def start(self, *automations, last_triggered=None, restarted=False):
+        """Set up (blueprint, inputs) pairs; `restarted` starts Home Assistant after."""
+        config = [
+            {
+                "id": path,
+                "alias": path,
+                "use_blueprint": {
+                    "path": f"ambientika/{path}.yaml",
+                    "input": {"units": [UNIT, OTHER], **inputs},
+                },
+            }
+            for path, inputs in automations
+        ]
+        if last_triggered:
+            data = restore_state.async_get(self.hass)
+            # Renamed in newer versions of Home Assistant.
+            stored = getattr(data, "last_states_by_entity_id", None)
+            if stored is None:
+                stored = data.last_states
+            for path, _ in automations:
+                entity_id = f"automation.{path}"
+                stored[entity_id] = restore_state.StoredState(
+                    State(
+                        entity_id, "on", {"last_triggered": last_triggered.isoformat()}
+                    ),
+                    None,
+                    dt_util.utcnow(),
+                )
+        if not restarted:
+            self.hass.set_state(CoreState.running)
+        ok = await async_setup_component(
+            self.hass, "automation", {"automation": config}
+        )
+        self.assertTrue(ok)
+        for path, _ in automations:
+            state = self.hass.states.get(f"automation.{path}")
+            self.assertEqual(state.state, "on", path)
+        if restarted:
+            await self.hass.async_start()
+        await self.settle()
+
+    async def settle(self, seconds=0.1):
+        await asyncio.sleep(seconds)
+
+    async def set(self, entity_id, state):
+        self.hass.states.async_set(entity_id, state)
+        await self.settle()
+
+    def assert_unit(self, unit, preset, fan=None):
+        attributes = self.hass.states.get(unit).attributes
+        self.assertEqual(attributes["preset_mode"], preset)
+        if fan:
+            self.assertEqual(attributes["fan_mode"], fan)
+
+
+class WindowTest(BlueprintTest):
+    inputs = {"windows": [WINDOW], "open_minutes": 0, "closed_minutes": 0}
+
+    async def test_off_and_back_as_before(self):
+        self.hass.states.async_set(WINDOW, "off")
+        await self.start(("window_open", self.inputs))
+        await self.set(WINDOW, "on")
+        self.assert_unit(UNIT, "Off")
+        await self.set(WINDOW, "off")
+        self.assert_unit(UNIT, "Smart", "medium")
+        # It was off before the window was opened.
+        self.assertNotIn(OTHER, [unit for unit, _ in self.units.calls])
+
+    async def test_waits_for_every_window(self):
+        second = "binary_sensor.door"
+        for window in (WINDOW, second):
+            self.hass.states.async_set(window, "off")
+        await self.start(("window_open", {**self.inputs, "windows": [WINDOW, second]}))
+        await self.set(WINDOW, "on")
+        await self.set(second, "on")
+        await self.set(WINDOW, "off")
+        self.assert_unit(UNIT, "Off")
+        await self.set(second, "off")
+        self.assert_unit(UNIT, "Smart")
+
+    async def test_turned_on_by_hand_meanwhile(self):
+        self.hass.states.async_set(WINDOW, "off")
+        await self.start(("window_open", self.inputs))
+        await self.set(WINDOW, "on")
+        self.units.show(UNIT, "Auto", "low")
+        await self.set(WINDOW, "off")
+        self.assert_unit(UNIT, "Auto", "low")
+
+    async def test_restart_with_the_window_open(self):
+        self.hass.states.async_set(WINDOW, "on")
+        self.units.show(UNIT, "Off")
+        self.units.show(OTHER, "Auto")
+        self.units.last[UNIT] = "Smart"
+        await self.start(
+            ("window_open", self.inputs),
+            last_triggered=dt_util.utcnow() - timedelta(minutes=20),
+            restarted=True,
+        )
+        await self.set(WINDOW, "off")
+        self.assert_unit(UNIT, "Smart")
+        self.assert_unit(OTHER, "Auto")
+
+    async def test_restart_leaves_units_someone_turned_off(self):
+        self.hass.states.async_set(WINDOW, "on")
+        self.units.show(UNIT, "Off")
+        await self.start(
+            ("window_open", self.inputs),
+            last_triggered=dt_util.utcnow() - timedelta(days=30),
+            restarted=True,
+        )
+        await self.set(WINDOW, "off")
+        self.assert_unit(UNIT, "Off")
+
+
+class ShowerTest(BlueprintTest):
+    inputs = {"humidity_sensor": HUMIDITY}
+
+    async def test_extra_ventilation_and_back(self):
+        self.units.show(UNIT, "Night", "night")
+        self.hass.states.async_set(HUMIDITY, "55")
+        await self.start(("after_shower", self.inputs))
+        await self.set(HUMIDITY, "82")
+        self.assert_unit(UNIT, "Expulsion", "high")
+        self.assert_unit(OTHER, "Off")
+        await self.set(HUMIDITY, "68")
+        self.assert_unit(UNIT, "Expulsion")
+        await self.set(HUMIDITY, "64")
+        self.assert_unit(UNIT, "Night", "low")
+
+    async def test_compared_with_another_room(self):
+        room = "sensor.room_humidity"
+        self.hass.states.async_set(room, "70")
+        self.hass.states.async_set(HUMIDITY, "75")
+        await self.start(("after_shower", {**self.inputs, "reference_sensor": room}))
+        self.assert_unit(UNIT, "Smart")
+        await self.set(HUMIDITY, "88")
+        self.assert_unit(UNIT, "Expulsion")
+        await self.set(HUMIDITY, "79")
+        self.assert_unit(UNIT, "Smart", "medium")
+
+    async def test_stops_at_the_longest_time(self):
+        self.hass.states.async_set(HUMIDITY, "55")
+        await self.start(("after_shower", {**self.inputs, "max_minutes": 0.01}))
+        await self.set(HUMIDITY, "82")
+        self.assert_unit(UNIT, "Expulsion")
+        await self.settle(0.8)
+        self.assert_unit(UNIT, "Smart", "medium")
+
+    async def test_mode_changed_by_hand_stays(self):
+        self.hass.states.async_set(HUMIDITY, "55")
+        await self.start(("after_shower", self.inputs))
+        await self.set(HUMIDITY, "82")
+        self.units.show(UNIT, "Auto", "low")
+        await self.set(HUMIDITY, "60")
+        self.assert_unit(UNIT, "Auto", "low")
+
+    async def test_restart_does_not_leave_the_units_running(self):
+        self.hass.states.async_set(HUMIDITY, "60")
+        self.units.show(UNIT, "Expulsion", "high")
+        await self.start(
+            ("after_shower", self.inputs),
+            last_triggered=dt_util.utcnow() - timedelta(minutes=5),
+            restarted=True,
+        )
+        self.assert_unit(UNIT, "Smart")
+
+    async def test_restart_leaves_a_mode_chosen_by_hand(self):
+        self.hass.states.async_set(HUMIDITY, "60")
+        self.units.show(UNIT, "Expulsion", "high")
+        await self.start(
+            ("after_shower", self.inputs),
+            last_triggered=dt_util.utcnow() - timedelta(hours=5),
+            restarted=True,
+        )
+        self.assert_unit(UNIT, "Expulsion")
+
+
+def at(**delta) -> str:
+    """Return the time of day this long from now."""
+    return (dt_util.now() + timedelta(**delta)).strftime("%H:%M:%S")
+
+
+class NightTest(BlueprintTest):
+    inputs = {"night_entity": SLEEP}
+
+    async def test_follows_the_entity(self):
+        self.hass.states.async_set(SLEEP, "off")
+        await self.start(("night_mode", self.inputs))
+        await self.set(SLEEP, "on")
+        self.assert_unit(UNIT, "Night")
+        self.assert_unit(OTHER, "Off")
+        await self.set(SLEEP, "off")
+        self.assert_unit(UNIT, "Smart")
+
+    async def test_other_mode_during_the_night_stays(self):
+        self.hass.states.async_set(SLEEP, "off")
+        await self.start(("night_mode", self.inputs))
+        await self.set(SLEEP, "on")
+        self.units.show(UNIT, "Auto")
+        await self.settle()
+        self.assert_unit(UNIT, "Auto")
+        await self.set(SLEEP, "off")
+        self.assert_unit(UNIT, "Auto")
+
+    async def test_turned_on_during_the_night(self):
+        self.hass.states.async_set(SLEEP, "on")
+        await self.start(("night_mode", self.inputs))
+        # By another automation, then by a person.
+        self.units.show(OTHER, "Smart")
+        await self.settle()
+        self.assert_unit(OTHER, "Night")
+        self.units.show(OTHER, "Off")
+        self.units.show(OTHER, "Smart", context=Context(user_id="someone"))
+        await self.settle()
+        self.assert_unit(OTHER, "Smart")
+
+    async def test_clock_evening(self):
+        await self.start(
+            ("night_mode", {"night_start": at(seconds=2), "night_end": at(hours=8)})
+        )
+        self.assert_unit(UNIT, "Smart")
+        await self.settle(2.5)
+        self.assert_unit(UNIT, "Night")
+
+    async def test_clock_morning(self):
+        self.units.show(UNIT, "Night")
+        await self.start(
+            (
+                "night_mode",
+                {
+                    "night_start": at(hours=-8),
+                    "night_end": at(seconds=2),
+                    "day_mode": "Auto",
+                },
+            )
+        )
+        self.assert_unit(UNIT, "Night")
+        await self.settle(2.5)
+        self.assert_unit(UNIT, "Auto")
+
+    async def test_restart_at_the_set_time(self):
+        self.hass.states.async_set(SLEEP, "on")
+        await self.start(("night_mode", self.inputs), restarted=True)
+        self.assert_unit(UNIT, "Night")
+
+
+class HelpersTest(BlueprintTest):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.hass.states.async_set(HUMIDITY, "55")
+        self.hass.states.async_set(WINDOW, "off")
+        self.hass.states.async_set(SLEEP, "off")
+
+    async def start_all(self):
+        await self.start(
+            ("window_open", WindowTest.inputs),
+            ("after_shower", ShowerTest.inputs),
+            ("night_mode", NightTest.inputs),
+        )
+
+
+class TogetherTest(HelpersTest):
+    async def test_window_opened_after_the_shower(self):
+        await self.start_all()
+        await self.set(HUMIDITY, "82")
+        await self.set(WINDOW, "on")
+        self.assert_unit(UNIT, "Off")
+        await self.set(HUMIDITY, "55")
+        self.assert_unit(UNIT, "Off")
+        await self.set(WINDOW, "off")
+        self.assert_unit(UNIT, "Smart", "medium")
+
+    async def test_night_ends_during_the_shower(self):
+        await self.start_all()
+        await self.set(SLEEP, "on")
+        await self.set(HUMIDITY, "82")
+        await self.set(SLEEP, "off")
+        self.assert_unit(UNIT, "Expulsion")
+        await self.set(HUMIDITY, "55")
+        self.assert_unit(UNIT, "Smart", "medium")
+
+    async def test_night_starts_while_the_window_is_open(self):
+        await self.start_all()
+        await self.set(WINDOW, "on")
+        await self.set(SLEEP, "on")
+        self.assert_unit(UNIT, "Off")
+        await self.set(WINDOW, "off")
+        self.assert_unit(UNIT, "Night")
+
+    # Older versions forget between iterations which units are already back.
+    @unittest.skipIf(MAJOR_VERSION < 2026, "variables in loops are not kept")
+    async def test_next_shower_while_a_unit_is_still_off(self):
+        self.units.show(OTHER, "Auto")
+        await self.start_all()
+        await self.set(HUMIDITY, "82")
+        self.units.show(UNIT, "Off", "high")
+        await self.set(HUMIDITY, "55")
+        await self.set(HUMIDITY, "82")
+        self.assert_unit(OTHER, "Expulsion")
+        await self.set(HUMIDITY, "55")
+        self.assert_unit(OTHER, "Auto", "medium")
+        self.assert_unit(UNIT, "Off")
+
+    async def test_night_ends_while_the_window_is_open(self):
+        await self.start_all()
+        await self.set(SLEEP, "on")
+        await self.set(WINDOW, "on")
+        await self.set(SLEEP, "off")
+        await self.set(WINDOW, "off")
+        self.assert_unit(UNIT, "Smart")
+
+
+class DampAirTest(HelpersTest):
+    """The damp air protection holds a unit back: slowed down, then stopped."""
+
+    async def test_window_turns_a_held_unit_off(self):
+        for shown in ("ManualHeatRecovery", "Off"):
+            with self.subTest(shown):
+                self.units.show(UNIT, shown, "low", held=("Smart", "medium"))
+                if not self.hass.states.get("automation.window_open"):
+                    await self.start_all()
+                await self.set(WINDOW, "on")
+                self.assert_unit(UNIT, "Off")
+                self.assertNotIn("held_mode", self.hass.states.get(UNIT).attributes)
+                await self.set(WINDOW, "off")
+                self.assert_unit(UNIT, "Smart", "medium")
+
+    async def test_shower_does_not_change_what_a_held_unit_goes_back_to(self):
+        self.units.show(UNIT, "ManualHeatRecovery", "low", held=("Smart", "medium"))
+        await self.start_all()
+        await self.set(HUMIDITY, "82")
+        self.assert_unit(UNIT, "ManualHeatRecovery", "low")
+        await self.set(HUMIDITY, "55")
+        self.units.release(UNIT)
+        await self.settle()
+        self.assert_unit(UNIT, "Smart", "medium")
+
+    async def test_held_during_the_shower(self):
+        for shown in ("ManualHeatRecovery", "Off"):
+            with self.subTest(shown):
+                self.units.show(UNIT, "Smart")
+                self.units.show(OTHER, "Auto")
+                if not self.hass.states.get("automation.after_shower"):
+                    await self.start_all()
+                await self.set(HUMIDITY, "82")
+                self.units.show(UNIT, shown, "low", held=("Expulsion", "high"))
+                await self.set(HUMIDITY, "55")
+                # The other unit does not have to wait for it.
+                self.assert_unit(OTHER, "Auto", "medium")
+                self.units.release(UNIT)
+                await self.settle()
+                self.assert_unit(UNIT, "Smart", "medium")
+
+    async def test_timed_extraction_runs_while_held(self):
+        self.units.show(UNIT, "Off", "low", held=("Smart", "medium"))
+        await self.start(
+            ("after_shower", {**ShowerTest.inputs, "boost_mode": "TimedExpulsion"})
+        )
+        await self.set(HUMIDITY, "82")
+        self.assert_unit(UNIT, "TimedExpulsion")
+        self.assert_unit(OTHER, "Off")
+        await self.set(HUMIDITY, "55")
+        self.units.release(UNIT)
+        await self.settle()
+        self.assert_unit(UNIT, "Smart", "medium")
+
+    async def test_night_begins_and_ends_while_held(self):
+        self.units.show(UNIT, "ManualHeatRecovery", "low", held=("Smart", "medium"))
+        await self.start_all()
+        await self.set(SLEEP, "on")
+        self.assertEqual(self.hass.states.get(UNIT).attributes["held_mode"], "Night")
+        await self.set(SLEEP, "off")
+        self.units.release(UNIT)
+        await self.settle()
+        self.assert_unit(UNIT, "Smart")
+
+
+class FilesTest(unittest.TestCase):
+    def test_import_address_matches_the_file(self):
+        for path in BLUEPRINTS.glob("*.yaml"):
+            source = load_yaml(str(path))["blueprint"]["source_url"]
+            name = path.relative_to(path.parents[3])
+            self.assertTrue(source.endswith(f"/blob/main/{name}"), source)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,333 @@
+blueprint:
+  name: "Ambientika: more ventilation after a shower"
+  description: >-
+    Runs ventilation units at a higher speed when the bathroom gets humid, then
+    puts back the mode and fan speed they had.
+
+
+    - Units that are off stay off.
+
+    - If you change the mode while the extra ventilation runs, your choice stays.
+
+    - Use a humidity sensor in the bathroom. The Ambientika's own reading jumps
+    as the airflow reverses; if it is all you have, pick its "Humidity
+    (average)" sensor, which reacts more slowly.
+
+
+    **Extraction only blows air out.** With a fireplace, stove or boiler that
+    takes its air from the room, choose heat recovery instead.
+
+
+    Needs Ambientika Plus 1.7.0 or newer.
+  domain: automation
+  author: Ambientika Plus
+  source_url: https://github.com/trapassati/ambientika-plus/blob/main/blueprints/automation/ambientika/after_shower.yaml
+  homeassistant:
+    min_version: "2025.1.0"
+  input:
+    humidity_sensor:
+      name: Bathroom humidity
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: humidity
+    units:
+      name: Ventilation units
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - integration: ambientika
+              domain: climate
+    threshold:
+      name: Start above
+      description: Not used if you choose a comparison sensor below.
+      default: 70
+      selector:
+        number:
+          min: 40
+          max: 95
+          unit_of_measurement: "%"
+    reference_sensor:
+      name: Comparison sensor (optional)
+      description: >-
+        Humidity in another room. The extra ventilation then starts when the
+        bathroom is more humid than that room, which works the same in summer
+        and winter.
+      default: ""
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: humidity
+    margin:
+      name: Start when more humid than the comparison sensor by
+      default: 15
+      selector:
+        number:
+          min: 6
+          max: 50
+          unit_of_measurement: "%"
+    boost_mode:
+      name: Mode
+      description: >-
+        Timed extraction is ended by the unit itself and is the only one that
+        also runs while the damp air protection holds the unit back.
+      default: Expulsion
+      selector:
+        select:
+          options:
+            - label: Extraction
+              value: Expulsion
+            - label: Heat recovery
+              value: ManualHeatRecovery
+            - label: Master → slave flow
+              value: MasterSlaveFlow
+            - label: Slave → master flow
+              value: SlaveMasterFlow
+            - label: Timed extraction
+              value: TimedExpulsion
+    boost_fan:
+      name: Fan speed
+      description: Not used for timed extraction.
+      default: high
+      selector:
+        select:
+          options:
+            - label: Low
+              value: low
+            - label: Medium
+              value: medium
+            - label: High
+              value: high
+    max_minutes:
+      name: At most
+      description: >-
+        It stops earlier when the humidity is 5 points below the starting value.
+      default: 30
+      selector:
+        number:
+          min: 5
+          max: 180
+          unit_of_measurement: min
+    restart_mode:
+      name: Mode after a restart
+      description: >-
+        If Home Assistant restarts while the extra ventilation runs, the
+        previous mode is lost and the units go to this one.
+      default: Smart
+      selector:
+        select:
+          options:
+            - label: Smart
+              value: Smart
+            - label: Auto
+              value: Auto
+            - label: Heat recovery
+              value: ManualHeatRecovery
+
+mode: parallel
+max: 10
+max_exceeded: silent
+
+trigger_variables:
+  humidity_sensor: !input humidity_sensor
+  reference_sensor: !input reference_sensor
+  threshold: !input threshold
+  margin: !input margin
+
+variables:
+  units: !input units
+  boost_mode: !input boost_mode
+  max_minutes: !input max_minutes
+
+triggers:
+  - trigger: template
+    value_template: >-
+      {% set humidity = states(humidity_sensor) | float(none) %}
+      {% set other = states(reference_sensor) | float(none)
+         if reference_sensor else none %}
+      {% if humidity is none or (reference_sensor and other is none) %}
+        false
+      {% elif reference_sensor %}
+        {{ humidity > other + margin }}
+      {% else %}
+        {{ humidity > threshold }}
+      {% endif %}
+    for:
+      minutes: 1
+    id: humid
+  - trigger: homeassistant
+    event: start
+    id: restart
+
+conditions:
+  - condition: or
+    conditions:
+      - condition: and
+        conditions:
+          - condition: trigger
+            id: humid
+          - alias: At least one unit is running
+            condition: template
+            value_template: >-
+              {% set ns = namespace(running=false) %}
+              {% for unit in units
+                 if states(unit) not in ['off', 'unavailable', 'unknown']
+                 or state_attr(unit, 'held_mode') %}
+                {% set ns.running = true %}
+              {% endfor %}
+              {{ ns.running }}
+      - condition: and
+        conditions:
+          - condition: trigger
+            id: restart
+          - alias: The extra ventilation was running at the restart
+            condition: template
+            value_template: >-
+              {% set last = this.attributes.last_triggered if this else none %}
+              {{ last is not none
+                 and now() - last < timedelta(minutes=max_minutes + 10) }}
+
+actions:
+  - if:
+      - condition: trigger
+        id: restart
+    then:
+      - wait_template: >-
+          {{ units | select('is_state', ['unavailable', 'unknown'])
+             | list | count == 0 }}
+        timeout:
+          minutes: 5
+      - repeat:
+          for_each: "{{ units }}"
+          sequence:
+            - if:
+                - condition: template
+                  value_template: >-
+                    {{ is_state_attr(repeat.item, 'preset_mode', boost_mode) }}
+              then:
+                - action: climate.set_preset_mode
+                  target:
+                    entity_id: "{{ repeat.item }}"
+                  data:
+                    preset_mode: !input restart_mode
+                  continue_on_error: true
+      - stop: The units are back to normal
+  - alias: Remember the mode and fan speed of the running units
+    variables:
+      before: >-
+        {% set ns = namespace(list=[]) %}
+        {% for unit in units
+           if states(unit) not in ['unavailable', 'unknown']
+           and not is_state_attr(unit, 'preset_mode', boost_mode) %}
+          {% set held = state_attr(unit, 'held_mode') %}
+          {% if boost_mode == 'TimedExpulsion' and held
+                or not held and not is_state(unit, 'off') %}
+            {% set fan = state_attr(unit, 'held_fan_mode')
+               or state_attr(unit, 'fan_mode') %}
+            {% set ns.list = ns.list + [{
+              'unit': unit,
+              'mode': held or state_attr(unit, 'preset_mode') or 'Smart',
+              'fan': {'night': 'low', 'turbo': 'high'}.get(fan, fan) or 'low',
+            }] %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.list }}
+  - condition: template
+    value_template: "{{ before | count > 0 }}"
+  - repeat:
+      for_each: "{{ before }}"
+      sequence:
+        # The unit sets its own speed for the timed extraction.
+        - if:
+            - condition: template
+              value_template: "{{ boost_mode != 'TimedExpulsion' }}"
+          then:
+            - action: climate.set_fan_mode
+              target:
+                entity_id: "{{ repeat.item.unit }}"
+              data:
+                fan_mode: !input boost_fan
+              continue_on_error: true
+        - action: climate.set_preset_mode
+          target:
+            entity_id: "{{ repeat.item.unit }}"
+          data:
+            preset_mode: "{{ boost_mode }}"
+          continue_on_error: true
+  - alias: Until the air is dry again
+    wait_template: >-
+      {% set humidity = states(humidity_sensor) | float(none) %}
+      {% set other = states(reference_sensor) | float(none)
+         if reference_sensor else none %}
+      {% if humidity is none or (reference_sensor and other is none) %}
+        false
+      {% elif reference_sensor %}
+        {{ humidity <= other + margin - 5 }}
+      {% else %}
+        {{ humidity <= threshold - 5 }}
+      {% endif %}
+    timeout:
+      minutes: !input max_minutes
+  - variables:
+      pending: "{{ before }}"
+  # A unit that was turned off or held back meanwhile, by the open window
+  # blueprint or the damp air protection, comes back in the extra ventilation
+  # mode. Keep waiting for it, or it would stay there.
+  - alias: Put every unit back as soon as it can be
+    repeat:
+      sequence:
+        - wait_template: >-
+            {% set ns = namespace(ready=false, waiting=false) %}
+            {% for item in pending %}
+              {% if states(item.unit) in ['off', 'unavailable', 'unknown']
+                    or state_attr(item.unit, 'held_mode') %}
+                {% set ns.waiting = true %}
+              {% elif is_state_attr(item.unit, 'preset_mode', boost_mode) %}
+                {% set ns.ready = true %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.ready or not ns.waiting }}
+        - repeat:
+            for_each: "{{ pending }}"
+            sequence:
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ is_state_attr(repeat.item.unit, 'preset_mode', boost_mode)
+                         and not state_attr(repeat.item.unit, 'held_mode') }}
+                then:
+                  - action: climate.set_fan_mode
+                    target:
+                      entity_id: "{{ repeat.item.unit }}"
+                    data:
+                      fan_mode: "{{ repeat.item.fan }}"
+                    continue_on_error: true
+                  - action: climate.set_preset_mode
+                    target:
+                      entity_id: "{{ repeat.item.unit }}"
+                    data:
+                      preset_mode: "{{ repeat.item.mode }}"
+                    continue_on_error: true
+        - alias: The units still to put back
+          variables:
+            pending: >-
+              {% set ns = namespace(list=[]) %}
+              {% for item in pending
+                 if states(item.unit) in ['off', 'unavailable', 'unknown']
+                 or state_attr(item.unit, 'held_mode')
+                 or is_state_attr(item.unit, 'preset_mode', boost_mode) %}
+                {% set ns.list = ns.list + [item] %}
+              {% endfor %}
+              {{ ns.list }}
+        - if:
+            - condition: template
+              value_template: "{{ pending | count > 0 }}"
+          then:
+            - delay:
+                seconds: 30
+      until:
+        - condition: template
+          value_template: "{{ pending | count == 0 }}"
