@@ -118,6 +118,11 @@ export function errorMessage(err: unknown): string {
   return String(err);
 }
 
+/** Formats a number the way the user's language writes it ("21,5"). */
+export function formatNumber(value: number, digits: number, language: string): string {
+  return new Intl.NumberFormat(language, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
+}
+
 export function prefersReducedMotion(): boolean {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 }

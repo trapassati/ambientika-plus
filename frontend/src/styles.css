@@ -1,4 +1,9 @@
-/* Panel styles. Colors come from the active Home Assistant theme. */
+/*
+ * Panel and card styles. Fonts, sizes, corners and colors come from the active
+ * Home Assistant theme; the fallbacks are Home Assistant's own defaults, for
+ * versions that lack a variable. Controls copy the measures of the ones in
+ * Home Assistant's tiles and dialogs.
+ */
 :host {
   display: block;
   height: 100%;
@@ -10,28 +15,47 @@
 
 .ak-app {
   --ak-bg: var(--primary-background-color, #f6f7f9);
-  --ak-card: var(--card-background-color, var(--ha-card-background, #fff));
+  --ak-card: var(--ha-card-background, var(--card-background-color, #fff));
   --ak-text: var(--primary-text-color, #1c1f23);
   --ak-muted: var(--secondary-text-color, #6b7280);
   --ak-divider: var(--divider-color, rgba(0, 0, 0, 0.12));
   --ak-accent: var(--primary-color, #03a9f4);
-  --ak-radius: var(--ha-card-border-radius, 12px);
-  --ak-temp: #e8743b;
-  --ak-hum: #2f9fd8;
+  --ak-radius: var(--ha-card-border-radius, var(--ha-border-radius-lg, 12px));
+  --ak-on-accent: var(--text-primary-color, #fff);
+  --ak-temp: var(--deep-orange-color, #ff6f22);
+  --ak-hum: var(--blue-color, #2196f3);
   --ak-ok: var(--success-color, #43a047);
   --ak-warn: var(--warning-color, #ffa600);
   --ak-error: var(--error-color, #db4437);
-  --ak-air-0: #d84a3a;
-  --ak-air-1: #ef8a3c;
-  --ak-air-2: #e9c23a;
-  --ak-air-3: #7cbf4c;
-  --ak-air-4: #2fa66a;
+  --ak-air-0: var(--red-color, #f44336);
+  --ak-air-1: var(--orange-color, #ff9800);
+  --ak-air-2: var(--amber-color, #ffc107);
+  --ak-air-3: var(--light-green-color, #8bc34a);
+  --ak-air-4: var(--green-color, #4caf50);
+
+  --ak-font: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, Noto, sans-serif));
+  --ak-size-s: var(--ha-font-size-s, 12px);
+  --ak-size-m: var(--ha-font-size-m, 14px);
+  --ak-size-l: var(--ha-font-size-l, 16px);
+  --ak-size-xl: var(--ha-font-size-xl, 20px);
+  --ak-size-3xl: var(--ha-font-size-3xl, 28px);
+  --ak-size-4xl: var(--ha-font-size-4xl, 32px);
+  --ak-normal: var(--ha-font-weight-normal, 400);
+  --ak-medium: var(--ha-font-weight-medium, 500);
+
+  --ak-pill: var(--ha-border-radius-pill, 9999px);
+  --ak-control-radius: var(--feature-border-radius, var(--ha-border-radius-lg, 12px));
+  --ak-control-height: var(--feature-height, 42px);
+  --ak-control: color-mix(in srgb, var(--disabled-color, #bdbdbd) 20%, transparent);
+  --ak-control-hover: color-mix(in srgb, var(--disabled-color, #bdbdbd) 34%, transparent);
 
   min-height: 100%;
   background: var(--ak-bg);
   color: var(--ak-text);
-  font-family: var(--paper-font-body1_-_font-family, var(--ha-font-family-body, system-ui, sans-serif));
-  font-size: 14px;
+  font-family: var(--ak-font);
+  font-size: var(--ak-size-m);
+  font-weight: var(--ak-normal);
+  line-height: var(--ha-line-height-normal, 1.6);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -62,8 +86,8 @@ select {
 
 .ak-title {
   margin: 0;
-  font-size: 20px;
-  font-weight: 400;
+  font-size: var(--ak-size-xl);
+  font-weight: var(--ak-normal);
   letter-spacing: 0;
 }
 
@@ -165,8 +189,8 @@ select {
 
 .ak-section-title {
   margin: 0 0 8px;
-  font-size: 16px;
-  font-weight: 500;
+  font-size: var(--ak-size-l);
+  font-weight: var(--ak-medium);
   color: var(--ak-muted);
 }
 
@@ -192,12 +216,12 @@ select {
 }
 
 .ak-small {
-  font-size: 12px;
+  font-size: var(--ak-size-s);
 }
 
 .ak-mono {
-  font-family: var(--code-font-family, ui-monospace, monospace);
-  font-size: 12px;
+  font-family: var(--ha-font-family-code, var(--code-font-family, monospace));
+  font-size: var(--ak-size-s);
 }
 
 .ak-warning-text {
@@ -264,29 +288,17 @@ select {
 
 .ak-card-title {
   margin: 0;
-  font-size: 18px;
-  font-weight: 500;
+  color: var(--ha-card-header-color, var(--ak-text));
+  font-family: var(--ha-card-header-font-family, inherit);
+  line-height: var(--ha-line-height-condensed, 1.2);
+  font-size: var(--ak-size-l);
+  font-weight: var(--ak-medium);
 }
 
-.ak-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
-}
-
-.ak-chip {
-  white-space: nowrap;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 12px;
-  background: color-mix(in srgb, var(--ak-text) 7%, transparent);
+.ak-card-subtitle {
+  margin-top: 4px;
+  font-size: var(--ak-size-s);
   color: var(--ak-muted);
-}
-
-.ak-chip.is-ok {
-  background: color-mix(in srgb, var(--ak-ok) 16%, transparent);
-  color: var(--ak-ok);
 }
 
 .ak-power {
@@ -294,20 +306,24 @@ select {
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
-  border: 1px solid var(--ak-divider);
-  background: none;
+  border: 0;
+  background: var(--ak-control);
   cursor: pointer;
   color: var(--ak-muted);
-  transition: background 0.25s, color 0.25s, border-color 0.25s;
+  transition: background 0.25s, color 0.25s;
 }
 
-.ak-power.is-on {
+.ak-power:hover:not(:disabled) {
+  background: var(--ak-control-hover);
+}
+
+.ak-power.is-on,
+.ak-power.is-on:hover:not(:disabled) {
   background: var(--ak-accent);
-  border-color: var(--ak-accent);
-  color: var(--text-primary-color, #fff);
+  color: var(--ak-on-accent);
 }
 
 .ak-power:disabled {
@@ -325,46 +341,117 @@ select {
   text-align: center;
 }
 
+/* Fan and readings */
+.ak-hero {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 24px;
+}
+
+.ak-hero-fan {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.ak-hero-speed {
+  font-size: var(--ak-size-m);
+  font-weight: var(--ak-medium);
+  line-height: var(--ha-line-height-condensed, 1.2);
+}
+
+.ak-fan {
+  position: relative;
+  width: 128px;
+  aspect-ratio: 1;
+  color: var(--disabled-color, #bdbdbd);
+  transition: color 0.6s;
+}
+
+.ak-fan.is-on {
+  color: var(--ak-accent);
+}
+
+.ak-fan svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.ak-fan-rotor {
+  will-change: transform;
+}
+
+.ak-fan-track {
+  fill: color-mix(in srgb, currentColor 7%, transparent);
+  stroke: var(--ak-divider);
+  stroke-width: 4;
+}
+
+.ak-fan-ring {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 4;
+  stroke-linecap: round;
+  opacity: 0;
+}
+
+.ak-fan-blur {
+  fill: currentColor;
+}
+
+.ak-fan-hub {
+  fill: var(--ak-card);
+  stroke: currentColor;
+  stroke-width: 2.5;
+}
+
 .ak-metrics {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: 14px;
 }
 
-.ak-metric {
+.ak-metric-label {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 4px;
+  margin-left: -2px;
+  font-size: var(--ak-size-s);
+  color: var(--ak-muted);
 }
 
-.ak-metric:first-child .ak-metric-icon {
+.ak-icon.is-temp {
   color: var(--ak-temp);
 }
 
-.ak-metric:last-child .ak-metric-icon {
+.ak-icon.is-hum {
   color: var(--ak-hum);
 }
 
 .ak-metric-value {
-  font-size: 28px;
-  font-weight: 300;
-  line-height: 1.1;
+  font-size: var(--ak-size-4xl);
+  font-weight: var(--ak-normal);
+  line-height: var(--ha-line-height-condensed, 1.2);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .ak-metric-unit {
-  margin-left: 2px;
-  font-size: 14px;
+  margin-left: 4px;
+  font-size: var(--ak-size-l);
   color: var(--ak-muted);
 }
 
 .ak-label {
-  font-size: 12px;
+  font-size: var(--ak-size-s);
   color: var(--ak-muted);
 }
 
 .ak-value {
-  font-size: 13px;
+  font-size: var(--ak-size-m);
   white-space: nowrap;
 }
 
@@ -385,6 +472,7 @@ select {
   height: 6px;
   border-radius: 3px;
   background: color-mix(in srgb, var(--ak-text) 10%, transparent);
+  transform-origin: left;
   transition: background 0.4s;
 }
 
@@ -423,11 +511,12 @@ select {
 .ak-flag {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  border-radius: 6px;
-  font-size: 12px;
-  background: color-mix(in srgb, var(--ak-text) 6%, transparent);
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 12px 0 8px;
+  border-radius: var(--ak-pill);
+  font-size: var(--ak-size-s);
+  background: var(--ak-control);
 }
 
 .ak-flag.is-warning {
@@ -455,12 +544,37 @@ select {
 
 .ak-select {
   width: 100%;
-  height: 36px;
-  padding: 0 10px;
-  border-radius: 8px;
-  border: 1px solid var(--ak-divider);
-  background: var(--ak-card);
+  height: var(--ak-control-height);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--ak-control-radius);
+  background-color: var(--ak-control);
+  color: var(--ak-text);
+  font: inherit;
   cursor: pointer;
+  transition: background-color 0.18s;
+}
+
+/* The same small triangle as Home Assistant's own menus. */
+select.ak-select {
+  appearance: none;
+  padding-right: 34px;
+  text-overflow: ellipsis;
+  background-image:
+    linear-gradient(to top right, transparent 50%, currentColor 50%),
+    linear-gradient(to top left, transparent 50%, currentColor 50%);
+  background-position: right 17px center, right 12px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+
+.ak-select option {
+  background: var(--ak-card);
+  color: var(--ak-text);
+}
+
+.ak-select:hover:not(:disabled) {
+  background-color: var(--ak-control-hover);
 }
 
 .ak-select:disabled {
@@ -473,9 +587,10 @@ select {
   display: grid;
   grid-auto-columns: 1fr;
   grid-auto-flow: column;
-  padding: 3px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--ak-text) 7%, transparent);
+  height: var(--ak-control-height);
+  border-radius: var(--ak-control-radius);
+  background: var(--ak-control);
+  overflow: hidden;
 }
 
 .ak-seg.is-disabled {
@@ -484,34 +599,34 @@ select {
 
 .ak-seg-thumb {
   position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 0;
-  width: 0;
-  border-radius: 8px;
-  background: var(--ak-card);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  inset: 0 auto 0 0;
+  border-radius: var(--ak-control-radius);
+  background: var(--ak-accent);
   visibility: hidden;
 }
 
 .ak-seg-option {
   position: relative;
-  z-index: 1;
-  height: 30px;
-  padding: 0 6px;
+  min-width: 0;
+  padding: 0 8px;
   border: 0;
+  border-radius: var(--ak-control-radius);
   background: none;
   cursor: pointer;
-  font-size: 13px;
-  color: var(--ak-muted);
+  font-weight: var(--ak-medium);
+  color: var(--ak-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: color 0.2s, background-color 0.18s;
+}
+
+.ak-seg-option:hover:not(:disabled, .is-active) {
+  background: var(--ak-control);
 }
 
 .ak-seg-option.is-active {
-  color: var(--ak-text);
-  font-weight: 500;
+  color: var(--ak-on-accent);
 }
 
 .ak-seg-option:disabled {
@@ -528,31 +643,44 @@ select {
 
 /* Buttons */
 .ak-button {
-  height: 36px;
-  padding: 0 14px;
-  border-radius: 8px;
-  border: 1px solid var(--ak-divider);
-  background: var(--ak-card);
+  height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--ha-button-border-radius, var(--ak-pill));
+  background: color-mix(in srgb, var(--ak-accent) 15%, transparent);
+  color: color-mix(in srgb, var(--ak-accent) 85%, var(--ak-text));
+  font-weight: var(--ak-medium);
+  line-height: 1;
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color 0.18s;
+}
+
+.ak-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ak-accent) 25%, transparent);
 }
 
 .ak-button.is-small {
-  height: 30px;
-  padding: 0 10px;
-  font-size: 13px;
+  height: 32px;
+  padding: 0 12px;
+  font-size: var(--ak-size-s);
 }
 
-.ak-button.is-primary {
-  border-color: var(--ak-accent);
+.ak-button.is-primary,
+.ak-button.is-primary:hover:not(:disabled) {
   background: var(--ak-accent);
-  color: var(--text-primary-color, #fff);
+  color: var(--ak-on-accent);
 }
 
-.ak-button.is-danger {
-  border-color: var(--ak-error);
+.ak-button.is-danger,
+.ak-button.is-danger:hover:not(:disabled) {
   background: var(--ak-error);
   color: #fff;
+}
+
+.ak-button.is-primary:hover:not(:disabled),
+.ak-button.is-danger:hover:not(:disabled) {
+  filter: brightness(0.92);
 }
 
 .ak-button:disabled {
@@ -561,6 +689,8 @@ select {
 }
 
 .ak-button:focus-visible,
+.ak-select:focus-visible,
+.ak-chart:focus-visible,
 .ak-seg-option:focus-visible,
 .ak-power:focus-visible,
 .ak-tab:focus-visible,
@@ -568,6 +698,12 @@ select {
 .ak-icon-button:focus-visible {
   outline: 2px solid var(--ak-accent);
   outline-offset: 2px;
+}
+
+/* The control clips its options, so their ring goes inside. */
+.ak-seg-option:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -4px;
 }
 
 /* Bulk bar */
@@ -671,40 +807,114 @@ select {
 .ak-history-controls {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
+}
+
+.ak-history-controls .ak-seg {
+  flex: 1 1 300px;
+  max-width: 400px;
 }
 
 .ak-chip-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
 .ak-pill {
   height: 32px;
-  padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid var(--ak-divider);
-  background: var(--ak-card);
+  padding: 0 16px;
+  border: 1px solid var(--outline-color, var(--ak-divider));
+  border-radius: var(--ak-pill);
+  background: none;
+  color: var(--ak-text);
+  line-height: 1;
   cursor: pointer;
+  transition: background-color 0.18s, border-color 0.18s;
+}
+
+.ak-pill:hover {
+  background: var(--ak-control);
 }
 
 .ak-pill.is-active {
-  border-color: var(--ak-accent);
-  background: color-mix(in srgb, var(--ak-accent) 14%, var(--ak-card));
-  color: var(--ak-text);
+  border-color: transparent;
+  background: color-mix(in srgb, var(--ak-accent) 20%, transparent);
 }
 
 .ak-chart {
   position: relative;
+  border-radius: 4px;
+  touch-action: pan-y;
+  transition: opacity 0.2s;
 }
 
-.ak-chart-svg {
+.ak-chart.is-loading {
+  opacity: 0.45;
+}
+
+.ak-chart svg {
   display: block;
-  width: 100%;
-  height: auto;
-  touch-action: pan-y;
+}
+
+.ak-plot + .ak-plot {
+  margin-top: 16px;
+}
+
+.ak-plot.is-temp svg:not(.ak-icon) {
+  color: var(--ak-temp);
+}
+
+.ak-plot.is-hum svg:not(.ak-icon) {
+  color: var(--ak-hum);
+}
+
+.ak-plot-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-bottom: 4px;
+}
+
+.ak-plot-header h3 {
+  margin: 0;
+  font-size: var(--ak-size-l);
+  font-weight: var(--ak-medium);
+}
+
+.ak-plot-header dl,
+.ak-plot-header ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 10px 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.ak-plot-header li {
+  font-size: var(--ak-size-s);
+  color: var(--ak-muted);
+}
+
+.ak-plot-header dl div {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.ak-plot-header dt {
+  font-size: var(--ak-size-s);
+  color: var(--ak-muted);
+}
+
+.ak-plot-header dd {
+  margin: 0;
+  font-weight: var(--ak-medium);
+  font-variant-numeric: tabular-nums;
 }
 
 .ak-grid-line {
@@ -714,95 +924,108 @@ select {
 
 .ak-axis {
   fill: var(--ak-muted);
-  font-size: 11px;
-}
-
-.ak-axis.is-temp {
-  fill: var(--ak-temp);
-}
-
-.ak-axis.is-hum {
-  fill: var(--ak-hum);
+  font-size: var(--ak-size-s);
+  font-variant-numeric: tabular-nums;
 }
 
 .ak-line {
   fill: none;
+  stroke: currentColor;
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 
-.ak-line.is-temp,
-.ak-dot.is-temp {
-  stroke: var(--ak-temp);
-}
-
-.ak-line.is-hum,
-.ak-dot.is-hum {
-  stroke: var(--ak-hum);
+.ak-spread {
+  fill: currentColor;
+  opacity: 0.16;
 }
 
 .ak-dot {
-  fill: var(--ak-card);
+  fill: currentColor;
+  stroke: var(--ak-card);
   stroke-width: 2;
 }
 
 .ak-crosshair {
   stroke: var(--ak-muted);
-  stroke-dasharray: 3 3;
+  stroke-width: 1;
+}
+
+.ak-chart-note {
+  margin: 8px 0 0;
+  font-size: var(--ak-size-s);
+  color: var(--ak-muted);
 }
 
 .ak-tooltip {
   position: absolute;
-  top: 28px;
-  padding: 6px 10px;
-  border-radius: 8px;
+  top: 40px;
+  z-index: 1;
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--ha-border-radius-md, 8px);
   background: var(--ak-card);
   border: 1px solid var(--ak-divider);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  transform: translateX(-50%);
   pointer-events: none;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-.ak-tooltip .is-temp {
-  color: var(--ak-temp);
-}
-
-.ak-tooltip .is-hum {
-  color: var(--ak-hum);
-}
-
-.ak-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
-  margin-bottom: 4px;
-  font-size: 12px;
+.ak-tooltip-time {
+  font-size: var(--ak-size-s);
   color: var(--ak-muted);
 }
 
-.ak-legend-item::before {
-  content: "";
+.ak-tooltip-row {
+  display: flex;
+  align-items: center;
+}
+
+.ak-tooltip-row strong {
+  margin-left: auto;
+  padding-left: 16px;
+  font-weight: var(--ak-medium);
+}
+
+.ak-key {
   display: inline-block;
+  flex: none;
   width: 10px;
   height: 10px;
   margin-right: 6px;
-  border-radius: 2px;
-  vertical-align: -1px;
+  border-radius: 3px;
+  background: var(--key);
 }
 
-.ak-legend-item.is-temp::before {
-  background: var(--ak-temp);
+.ak-key.is-temp {
+  --key: var(--ak-temp);
 }
 
-.ak-legend-item.is-hum::before {
-  background: var(--ak-hum);
+.ak-key.is-hum {
+  --key: var(--ak-hum);
 }
 
-.ak-legend-item.is-air::before {
-  background: linear-gradient(90deg, var(--ak-air-0), var(--ak-air-2), var(--ak-air-4));
+.ak-key.is-air-0 {
+  --key: var(--ak-air-0);
+}
+
+.ak-key.is-air-1 {
+  --key: var(--ak-air-1);
+}
+
+.ak-key.is-air-2 {
+  --key: var(--ak-air-2);
+}
+
+.ak-key.is-air-3 {
+  --key: var(--ak-air-3);
+}
+
+.ak-key.is-air-4 {
+  --key: var(--ak-air-4);
 }
 
 /* Diagnostics */
@@ -824,8 +1047,8 @@ select {
 .ak-table th {
   padding: 6px 10px;
   text-align: left;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--ak-size-s);
+  font-weight: var(--ak-medium);
   color: var(--ak-muted);
   border-bottom: 1px solid var(--ak-divider);
   white-space: nowrap;
@@ -904,8 +1127,8 @@ select {
 }
 
 .ak-schedule-time {
-  font-size: 1.6rem;
-  font-weight: 600;
+  font-size: var(--ha-font-size-2xl, 24px);
+  font-weight: var(--ak-normal);
   font-variant-numeric: tabular-nums;
   min-width: 4.5ch;
 }
@@ -944,7 +1167,7 @@ select {
 .ak-switch span {
   position: absolute;
   inset: 0;
-  border-radius: 999px;
+  border-radius: var(--ak-pill);
   background: var(--ak-divider);
   transition: background 0.2s;
   pointer-events: none;
@@ -1020,9 +1243,20 @@ select {
 }
 
 @container (max-width: 340px) {
-  .ak-metrics {
-    grid-template-columns: 1fr;
-    gap: 8px;
+  .ak-hero {
+    gap: 16px;
+  }
+
+  .ak-fan {
+    width: 88px;
+  }
+
+  .ak-metric-value {
+    font-size: var(--ha-font-size-2xl, 24px);
+  }
+
+  .ak-metric-unit {
+    font-size: var(--ak-size-m);
   }
 
   .ak-row {
@@ -1035,11 +1269,42 @@ select {
   }
 
   .ak-seg-option {
-    font-size: 12px;
+    font-size: var(--ak-size-s);
     padding: 0 2px;
   }
 
   .ak-card-footer {
     flex-wrap: wrap;
+  }
+}
+
+/* Half a section on a phone: the fan goes above the readings. */
+@container (max-width: 215px) {
+  .ak-hero {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .ak-metrics {
+    grid-template-columns: auto auto;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .ak-metric-label .ak-icon {
+    display: none;
+  }
+
+  .ak-metric-label {
+    margin-left: 0;
+  }
+
+  .ak-metric-value {
+    font-size: var(--ak-size-xl);
+  }
+
+  .ak-metric-unit {
+    margin-left: 2px;
+    font-size: var(--ak-size-s);
   }
 }

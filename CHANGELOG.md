@@ -4,6 +4,20 @@ Each `## X.Y.Z` section becomes the notes of a GitHub release: when the version
 at the top changes on `main`, the release workflow publishes it. Keep it equal
 to `version` in `custom_components/ambientika/manifest.json`.
 
+## 1.8.0
+
+### New
+- **A fan on every card** that turns at the current speed level (Night, Low, Medium, High or Turbo), speeds up and slows down smoothly, and stops when the device is off. The ring around it shows the level. The cloud reports only the level, so the rotation is illustrative. It stands still if your system asks for reduced motion.
+- **Redesigned history chart**: temperature, humidity and air quality are now separate plots on one time axis, each with its lowest, average and highest value. Pointing at the chart, or using the arrow keys, shows all three at that moment.
+
+### Changed
+- The 24 hour chart shows a 30 minute average, because single readings jump when the airflow reverses. The 7 and 30 day charts also shade the range from the lowest to the highest reading.
+- Fonts, text sizes, corners, buttons, menus and colors of the panel and the card follow the current Home Assistant theme.
+- Numbers use the decimal separator of your language.
+
+### Fixed
+- Times when a device was unavailable are a gap in the chart instead of a straight line.
+
 ## 1.7.0
 
 Several of these come from a comparison with the [manufacturer's integration](https://github.com/ambientika-eu/HomeAssistant-integration-for-Ambientika).
