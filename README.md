@@ -26,7 +26,7 @@
 
 - **A panel in the sidebar** for every user: all devices at a glance, controls, history and diagnostics.
 - **Schedules**: change mode, fan speed and humidity at set times and days, from the panel.
-- **Ready-made automations**: off while a window is open, more ventilation after a shower, night mode.
+- **Ready-made automations**: off while a window is open, more ventilation after a shower, drying a dark room by day, night mode.
 - **Alerts** when a filter needs cleaning, a device goes offline or the cloud stops answering.
 - **Damp air protection**: holds the ventilation back while the outdoor air is damper than the indoor air.
 - **A dashboard card** for each device, with the same look, to put in the view of each room.
@@ -170,17 +170,19 @@ With `show_controls: false` the card shows only the readings and the power butto
 
 ## Ready-made automations
 
-Three [blueprints](https://www.home-assistant.io/docs/automation/using_blueprints/): import one, then choose your units and sensors in a form. No YAML needed.
+Four [blueprints](https://www.home-assistant.io/docs/automation/using_blueprints/): import one, then choose your units and sensors in a form. No YAML needed.
 
 | Blueprint | What it does | Import |
 | --- | --- | --- |
 | **Off while a window is open** | Turns the units off when a window or door stays open, and back on in the mode and fan speed they had. Needs a contact sensor. | **[Import&nbsp;into&nbsp;Home&nbsp;Assistant](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftrapassati%2Fambientika-plus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fambientika%2Fwindow_open.yaml)** |
 | **More ventilation after a shower** | Runs the units faster while the bathroom is humid, above a fixed value or compared with another room, then puts everything back. Needs a humidity sensor in the bathroom. | **[Import&nbsp;into&nbsp;Home&nbsp;Assistant](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftrapassati%2Fambientika-plus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fambientika%2Fafter_shower.yaml)** |
+| **Dry the room during the day** | Between the times you choose, runs the units at a fixed speed while the room is humid, even with the shutters down, then puts everything back. | **[Import&nbsp;into&nbsp;Home&nbsp;Assistant](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftrapassati%2Fambientika-plus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fambientika%2Fdry_room.yaml)** |
 | **Night mode** | Night mode in the evening, the mode you choose in the morning. By the clock, or following a schedule helper or a switch such as "sleep mode". | **[Import&nbsp;into&nbsp;Home&nbsp;Assistant](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftrapassati%2Fambientika-plus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fambientika%2Fnight_mode.yaml)** |
 
 - They work together: a window opened during the extra ventilation, or a night that ends meanwhile, does not leave a unit in the wrong mode.
 - Units that were off stay off, and a mode you choose yourself is not changed back.
 - They need version 1.7.0 or newer, and are updated separately from the integration: in **Settings > Automations & scenes > Blueprints**, choose **Re-import blueprint** from the menu of the blueprint.
+- In Smart, Auto and Surveillance the units take a dark room for night and slow down, and Smart does not react to humidity. **Dry the room during the day** uses a mode with a fixed speed instead. A schedule that sets a mode while the room is drying wins until the room is dry.
 - For a mode at fixed times and days, the [schedules](#schedule) in the panel are enough. Do not use them together with the night mode blueprint on the same units.
 
 ## Installation

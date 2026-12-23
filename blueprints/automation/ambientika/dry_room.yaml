@@ -1,0 +1,303 @@
+blueprint:
+  name: "Ambientika: dry the room during the day"
+  description: >-
+    Between the times you choose, runs ventilation units at a fixed speed while
+    the room is humid, then puts back the mode and fan speed they had. For rooms
+    with the shutters down: in Smart, Auto and Surveillance the units take a dark
+    room for night and slow down.
+
+
+    - Units that are off stay off.
+
+    - If you change the mode while the room is drying, your choice stays until
+    the room is dry or the day ends.
+
+    - It works with the damp air protection: a unit that is held back dries the
+    room when the protection ends.
+
+    - Use one automation for each room.
+
+    - If you turn this automation off while the room is drying, the units stay in
+    the drying mode.
+
+
+    **Extraction only blows air out.** With a fireplace, stove or boiler that
+    takes its air from the room, choose heat recovery instead.
+
+
+    Needs Ambientika Plus 1.7.0 or newer.
+  domain: automation
+  author: Ambientika Plus
+  source_url: https://github.com/trapassati/ambientika-plus/blob/main/blueprints/automation/ambientika/dry_room.yaml
+  homeassistant:
+    min_version: "2025.1.0"
+  input:
+    humidity_sensor:
+      name: Room humidity
+      description: >-
+        A sensor in the room, or the "Humidity (average)" sensor of the
+        Ambientika. Its plain "Humidity" sensor jumps as the airflow reverses.
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: humidity
+    units:
+      name: Ventilation units
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - integration: ambientika
+              domain: climate
+    day_start:
+      name: From
+      default: "08:00:00"
+      selector:
+        time:
+    day_end:
+      name: To
+      default: "20:00:00"
+      selector:
+        time:
+    start_above:
+      name: Start above
+      default: 55
+      selector:
+        number:
+          min: 40
+          max: 95
+          unit_of_measurement: "%"
+    stop_at:
+      name: Stop at
+      description: Keep it a few points lower, or the units start and stop often.
+      default: 50
+      selector:
+        number:
+          min: 30
+          max: 90
+          unit_of_measurement: "%"
+    dry_mode:
+      name: Mode
+      description: >-
+        Heat recovery loses less warmth. Extraction removes the humid air
+        directly.
+      default: Expulsion
+      selector:
+        select:
+          options:
+            - label: Extraction
+              value: Expulsion
+            - label: Heat recovery
+              value: ManualHeatRecovery
+            - label: Master → slave flow
+              value: MasterSlaveFlow
+            - label: Slave → master flow
+              value: SlaveMasterFlow
+    dry_fan:
+      name: Fan speed
+      default: medium
+      selector:
+        select:
+          options:
+            - label: Low
+              value: low
+            - label: Medium
+              value: medium
+            - label: High
+              value: high
+    restart_mode:
+      name: Mode after a restart
+      description: >-
+        If Home Assistant restarts, or you edit this automation, while the room
+        is drying, the previous mode is lost and the units go to this one. If
+        the room is still humid, drying then starts again.
+      default: Smart
+      selector:
+        select:
+          options:
+            - label: Smart
+              value: Smart
+            - label: Auto
+              value: Auto
+            - label: Surveillance
+              value: Surveillance
+            - label: Heat recovery
+              value: ManualHeatRecovery
+
+# One run lasts until the room is dry, so a mode chosen meanwhile is left alone.
+mode: single
+max_exceeded: silent
+
+variables:
+  humidity_sensor: !input humidity_sensor
+  units: !input units
+  day_start: !input day_start
+  day_end: !input day_end
+  start_above: !input start_above
+  stop_at: !input stop_at
+  boost_mode: !input dry_mode
+  # What the units that can start now go back to.
+  before: >-
+    {% set ns = namespace(list=[]) %}
+    {% for unit in units
+       if states(unit) not in ['off', 'unavailable', 'unknown']
+       and not state_attr(unit, 'held_mode')
+       and not is_state_attr(unit, 'preset_mode', boost_mode) %}
+      {% set fan = state_attr(unit, 'fan_mode') %}
+      {% set ns.list = ns.list + [{
+        'unit': unit,
+        'mode': state_attr(unit, 'preset_mode') or 'Smart',
+        'fan': {'night': 'low', 'turbo': 'high'}.get(fan, fan) or 'low',
+      }] %}
+    {% endfor %}
+    {{ ns.list }}
+
+triggers:
+  # Half a minute late, after the schedules that change the mode on the hour.
+  - trigger: time_pattern
+    minutes: "/5"
+    seconds: 30
+    id: check
+  - trigger: homeassistant
+    event: start
+    id: restart
+  - trigger: event
+    event_type: automation_reloaded
+    id: restart
+
+conditions:
+  - condition: or
+    conditions:
+      - condition: and
+        conditions:
+          - condition: trigger
+            id: check
+          - alias: It is day, the room is humid and a unit can start
+            condition: template
+            value_template: >-
+              {% set time = now().strftime('%H:%M:%S') %}
+              {% set day = day_start <= time < day_end if day_start < day_end
+                 else time >= day_start or time < day_end %}
+              {{ day and states(humidity_sensor) | float(0) > start_above
+                 and before | count > 0 }}
+      - condition: and
+        conditions:
+          - condition: trigger
+            id: restart
+          - alias: The room was dried in the last day
+            condition: template
+            value_template: >-
+              {% set last = this.attributes.last_triggered if this else none %}
+              {{ last is not none and now() - last < timedelta(days=1) }}
+
+actions:
+  - if:
+      - condition: trigger
+        id: restart
+    then:
+      - wait_template: >-
+          {{ units | select('is_state', ['unavailable', 'unknown'])
+             | list | count == 0 }}
+        timeout:
+          minutes: 5
+      - repeat:
+          for_each: "{{ units }}"
+          sequence:
+            - if:
+                - condition: template
+                  value_template: >-
+                    {{ boost_mode in [state_attr(repeat.item, 'preset_mode'),
+                                      state_attr(repeat.item, 'held_mode')] }}
+              then:
+                - action: climate.set_preset_mode
+                  target:
+                    entity_id: "{{ repeat.item }}"
+                  data:
+                    preset_mode: !input restart_mode
+                  continue_on_error: true
+      - stop: The units are back to normal
+  - repeat:
+      for_each: "{{ before }}"
+      sequence:
+        - action: climate.set_fan_mode
+          target:
+            entity_id: "{{ repeat.item.unit }}"
+          data:
+            fan_mode: !input dry_fan
+          continue_on_error: true
+        - action: climate.set_preset_mode
+          target:
+            entity_id: "{{ repeat.item.unit }}"
+          data:
+            preset_mode: "{{ boost_mode }}"
+          continue_on_error: true
+  - alias: Until the room is dry or the day ends
+    wait_template: >-
+      {% set time = now().strftime('%H:%M:%S') %}
+      {% set day = day_start <= time < day_end if day_start < day_end
+         else time >= day_start or time < day_end %}
+      {{ not day or states(humidity_sensor) | float(100) <= stop_at }}
+  - alias: Let a schedule at the same time go first
+    delay:
+      seconds: 30
+  - variables:
+      pending: "{{ before }}"
+  # A unit that was turned off or held back meanwhile, by the open window
+  # blueprint or the damp air protection, comes back in the drying mode.
+  # Keep waiting for it, or it would stay there.
+  - alias: Put every unit back as soon as it can be
+    repeat:
+      sequence:
+        - wait_template: >-
+            {% set ns = namespace(ready=false, waiting=false) %}
+            {% for item in pending %}
+              {% if states(item.unit) in ['off', 'unavailable', 'unknown']
+                    or state_attr(item.unit, 'held_mode') %}
+                {% set ns.waiting = true %}
+              {% elif is_state_attr(item.unit, 'preset_mode', boost_mode) %}
+                {% set ns.ready = true %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.ready or not ns.waiting }}
+        - repeat:
+            for_each: "{{ pending }}"
+            sequence:
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ is_state_attr(repeat.item.unit, 'preset_mode', boost_mode)
+                         and not state_attr(repeat.item.unit, 'held_mode') }}
+                then:
+                  - action: climate.set_fan_mode
+                    target:
+                      entity_id: "{{ repeat.item.unit }}"
+                    data:
+                      fan_mode: "{{ repeat.item.fan }}"
+                    continue_on_error: true
+                  - action: climate.set_preset_mode
+                    target:
+                      entity_id: "{{ repeat.item.unit }}"
+                    data:
+                      preset_mode: "{{ repeat.item.mode }}"
+                    continue_on_error: true
+        - alias: The units still to put back
+          variables:
+            pending: >-
+              {% set ns = namespace(list=[]) %}
+              {% for item in pending
+                 if states(item.unit) in ['off', 'unavailable', 'unknown']
+                 or state_attr(item.unit, 'held_mode')
+                 or is_state_attr(item.unit, 'preset_mode', boost_mode) %}
+                {% set ns.list = ns.list + [item] %}
+              {% endfor %}
+              {{ ns.list }}
+        - if:
+            - condition: template
+              value_template: "{{ pending | count > 0 }}"
+          then:
+            - delay:
+                seconds: 30
+      until:
+        - condition: template
+          value_template: "{{ pending | count == 0 }}"
