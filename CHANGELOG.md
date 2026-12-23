@@ -4,6 +4,11 @@ Each `## X.Y.Z` section becomes the notes of a GitHub release: when the version
 at the top changes on `main`, the release workflow publishes it. Keep it equal
 to `version` in `custom_components/ambientika/manifest.json`.
 
+## 1.10.1
+
+### Changed
+- The fans on the cards turn at a third of their previous speed, which is easier on the eyes. The differences between the levels stay the same.
+
 ## 1.10.0
 
 ### New
