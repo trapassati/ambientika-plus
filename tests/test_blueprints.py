@@ -4,6 +4,7 @@
 
 import asyncio
 from datetime import timedelta
+import json
 from pathlib import Path
 import shutil
 import tempfile
@@ -610,6 +611,44 @@ class FilesTest(unittest.TestCase):
             source = load_yaml(str(path))["blueprint"]["source_url"]
             name = path.relative_to(path.parents[3])
             self.assertTrue(source.endswith(f"/blob/main/{name}"), source)
+
+    def test_panel_forms_match_the_blueprints(self):
+        """The panel describes the inputs again in automations.json."""
+        root = Path(__file__).parent.parent
+        forms = json.loads((root / "frontend/src/automations.json").read_text())
+        self.assertEqual(set(forms), {path.stem for path in BLUEPRINTS.glob("*.yaml")})
+        for name, fields in forms.items():
+            blueprint = load_yaml(str(BLUEPRINTS / f"{name}.yaml"))["blueprint"]
+            inputs = blueprint["input"]
+            self.assertEqual({field["key"] for field in fields}, set(inputs), name)
+            for field in fields:
+                with self.subTest(f"{name}.{field['key']}"):
+                    source = inputs[field["key"]]
+                    selector = source["selector"]
+                    if field.get("optional"):
+                        self.assertFalse(source["default"])
+                    else:
+                        self.assertEqual(field.get("default"), source.get("default"))
+                    if field["type"] == "number":
+                        number = selector["number"]
+                        self.assertEqual(field["min"], number["min"])
+                        self.assertEqual(field["max"], number["max"])
+                        self.assertEqual(field["unit"], number["unit_of_measurement"])
+                    elif "options" in field:
+                        options = selector["select"]["options"]
+                        self.assertEqual(
+                            field["options"], [option["value"] for option in options]
+                        )
+                    elif "domains" in field:
+                        entity = selector["entity"]["filter"][0]
+                        for key, filter_key in (
+                            ("domains", "domain"),
+                            ("classes", "device_class"),
+                        ):
+                            wanted = entity.get(filter_key)
+                            if isinstance(wanted, str):
+                                wanted = [wanted]
+                            self.assertEqual(field.get(key), wanted)
 
 
 if __name__ == "__main__":

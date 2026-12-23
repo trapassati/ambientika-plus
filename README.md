@@ -51,7 +51,7 @@ The manufacturer, Südwind, maintains an [official integration](https://github.c
 | [Dashboard card](#dashboard-card) | Yes | No |
 | [Schedules](#schedule) in the interface | Yes | No |
 | [Alerts](#alerts) in Repairs | Yes | No |
-| [Ready-made automations](#ready-made-automations) (blueprints) | Yes | No |
+| [Ready-made automations](#ready-made-automations), set up from the panel | Yes | No |
 | Firmware versions | Yes, if the cloud reports them | No |
 | Protection from damp outdoor air | [Yes](#damp-air-protection) | Yes, based on the dew point |
 | Radon protection | No | Yes |
@@ -170,18 +170,25 @@ With `show_controls: false` the card shows only the readings and the power butto
 
 ## Ready-made automations
 
-Four [blueprints](https://www.home-assistant.io/docs/automation/using_blueprints/): import one, then choose your units and sensors in a form. No YAML needed.
+Open the **Automations** tab of the panel, choose one, fill in the form and save. There is nothing to import and no YAML.
 
-| Blueprint | What it does | Import |
+<p align="center">
+  <img src="docs/images/automations.png" alt="The automations tab with four automations set up">
+</p>
+
+| Automation | What it does | Blueprint |
 | --- | --- | --- |
-| **Off while a window is open** | Turns the units off when a window or door stays open, and back on in the mode and fan speed they had. Needs a contact sensor. | **[Import&nbsp;into&nbsp;Home&nbsp;Assistant](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftrapassati%2Fambientika-plus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fambientika%2Fwindow_open.yaml)** |
-| **More ventilation after a shower** | Runs the units faster while the bathroom is humid, above a fixed value or compared with another room, then puts everything back. Needs a humidity sensor in the bathroom. | **[Import&nbsp;into&nbsp;Home&nbsp;Assistant](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftrapassati%2Fambientika-plus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fambientika%2Fafter_shower.yaml)** |
-| **Dry the room during the day** | Between the times you choose, runs the units at a fixed speed while the room is humid, even with the shutters down, then puts everything back. | **[Import&nbsp;into&nbsp;Home&nbsp;Assistant](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftrapassati%2Fambientika-plus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fambientika%2Fdry_room.yaml)** |
-| **Night mode** | Night mode in the evening, the mode you choose in the morning. By the clock, or following a schedule helper or a switch such as "sleep mode". | **[Import&nbsp;into&nbsp;Home&nbsp;Assistant](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftrapassati%2Fambientika-plus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fambientika%2Fnight_mode.yaml)** |
+| **Off while a window is open** | Turns the units off when a window or door stays open, and back on in the mode and fan speed they had. Needs a contact sensor. | [Import](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftrapassati%2Fambientika-plus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fambientika%2Fwindow_open.yaml) |
+| **More ventilation after a shower** | Runs the units faster while the bathroom is humid, above a fixed value or compared with another room, then puts everything back. Needs a humidity sensor in the bathroom. | [Import](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftrapassati%2Fambientika-plus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fambientika%2Fafter_shower.yaml) |
+| **Dry the room during the day** | Between the times you choose, runs the units at a fixed speed while the room is humid, even with the shutters down, then puts everything back. | [Import](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftrapassati%2Fambientika-plus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fambientika%2Fdry_room.yaml) |
+| **Night mode** | Night mode in the evening, the mode you choose in the morning. By the clock, or following a schedule helper or a switch such as "sleep mode". | [Import](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftrapassati%2Fambientika-plus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fambientika%2Fnight_mode.yaml) |
 
+- They become ordinary Home Assistant automations, so they keep working without the panel and also appear under **Settings > Automations & scenes**. Only administrators can see and change them in the panel.
+- The panel installs the [blueprints](https://www.home-assistant.io/docs/automation/using_blueprints/) they are made from by itself, and offers an update when a new version of the integration brings a newer one. Automations made from a blueprint you imported by hand appear in the tab too, and can be changed there.
+- If an automation is running when you change it, turn it off or delete it, the panel asks first: the units can stay in the mode it set.
 - They work together: a window opened during the extra ventilation, or a night that ends meanwhile, does not leave a unit in the wrong mode.
 - Units that were off stay off, and a mode you choose yourself is not changed back.
-- They need version 1.7.0 or newer, and are updated separately from the integration: in **Settings > Automations & scenes > Blueprints**, choose **Re-import blueprint** from the menu of the blueprint.
+- A blueprint imported by hand needs version 1.7.0 or newer and is updated separately: in **Settings > Automations & scenes > Blueprints**, choose **Re-import blueprint** from its menu.
 - In Smart, Auto and Surveillance the units take a dark room for night and slow down, and Smart does not react to humidity. **Dry the room during the day** uses a mode with a fixed speed instead. A schedule that sets a mode while the room is drying wins until the room is dry.
 - For a mode at fixed times and days, the [schedules](#schedule) in the panel are enough. Do not use them together with the night mode blueprint on the same units.
 

@@ -14,6 +14,8 @@ export interface HassConnection {
 
 export interface Hass {
   states: Record<string, HassEntity>;
+  /** The entity registry, as the frontend keeps it. */
+  entities?: Record<string, { entity_id: string; device_id?: string; translation_key?: string }>;
   language: string;
   locale?: { language: string };
   themes?: { darkMode?: boolean };

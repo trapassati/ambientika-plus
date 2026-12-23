@@ -4,6 +4,12 @@ Each `## X.Y.Z` section becomes the notes of a GitHub release: when the version
 at the top changes on `main`, the release workflow publishes it. Keep it equal
 to `version` in `custom_components/ambientika/manifest.json`.
 
+## 1.11.0
+
+### New
+- **Automations tab in the panel**: set up the ready-made automations with a form, without importing blueprints. You can edit them, pause them and delete them there, and automations made from blueprints you imported earlier appear too.
+- **Dry the room during the day**, a new ready-made automation: while the room is humid it runs the units at a fixed speed, so they do not slow down when the shutters are closed, and then puts back the mode they had.
+
 ## 1.10.1
 
 ### Changed
