@@ -4,9 +4,9 @@ import { prefersReducedMotion } from "./hooks";
 
 /**
  * The cloud reports a speed level, not a rotation speed, so these turns per
- * second are chosen to be told apart at a glance.
+ * second are chosen to be told apart at a glance without being distracting.
  */
-const TURNS_PER_SECOND: Record<string, number> = { night: 0.25, low: 0.5, medium: 0.95, high: 1.6, turbo: 2.4 };
+const TURNS_PER_SECOND: Record<string, number> = { night: 0.083, low: 0.167, medium: 0.317, high: 0.533, turbo: 0.8 };
 const LEVELS = Object.keys(TURNS_PER_SECOND);
 
 const BLADES = 7;
@@ -84,7 +84,7 @@ export function Fan({ on, speed, label }: { on: boolean; speed?: string; label: 
         },
       });
     }
-    gsap.to(blurRef.current, { opacity: still ? 0 : turns * 0.09, duration: still ? 0 : 1.6, overwrite: true });
+    gsap.to(blurRef.current, { opacity: still ? 0 : turns * 0.27, duration: still ? 0 : 1.6, overwrite: true });
     gsap.to(ringRef.current, {
       strokeDashoffset: 100 - (level / LEVELS.length) * 100,
       opacity: level ? 1 : 0,
