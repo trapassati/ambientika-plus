@@ -97,6 +97,16 @@ class BlueprintTest(unittest.IsolatedAsyncioTestCase):
             ).replace("seconds: 30", "seconds: 0.02")
         )
 
+        # Nor five minutes for the room check, or half a minute at the end.
+        dry = target / "dry_room.yaml"
+        text = dry.read_text()
+        self.assertIn('minutes: "/5"\n    seconds: 30', text)
+        dry.write_text(
+            text.replace('minutes: "/5"\n    seconds: 30', 'seconds: "/1"').replace(
+                "seconds: 30", "seconds: 0.02"
+            )
+        )
+
         self.hass = hass = HomeAssistant(self.dir.name)
         hass.config_entries = ConfigEntries(hass, {})
         loader.async_setup(hass)
@@ -353,6 +363,114 @@ class NightTest(BlueprintTest):
         self.hass.states.async_set(SLEEP, "on")
         await self.start(("night_mode", self.inputs), restarted=True)
         self.assert_unit(UNIT, "Night")
+
+
+class DryRoomTest(BlueprintTest):
+    inputs = {
+        "humidity_sensor": HUMIDITY,
+        "day_start": "00:00:00",
+        "day_end": "00:00:00",
+    }
+    tick = 1.3
+
+    async def dry(self, **inputs):
+        """Start in a humid room and wait for the first check."""
+        self.hass.states.async_set(HUMIDITY, "58")
+        await self.start(("dry_room", {**self.inputs, **inputs}))
+        await self.settle(self.tick)
+
+    async def test_dries_and_puts_back(self):
+        await self.dry()
+        self.assert_unit(UNIT, "Expulsion", "medium")
+        self.assert_unit(OTHER, "Off")
+        await self.set(HUMIDITY, "52")
+        self.assert_unit(UNIT, "Expulsion")
+        await self.set(HUMIDITY, "50")
+        self.assert_unit(UNIT, "Smart", "medium")
+
+    async def test_chosen_mode_and_speed(self):
+        await self.dry(dry_mode="ManualHeatRecovery", dry_fan="high")
+        self.assert_unit(UNIT, "ManualHeatRecovery", "high")
+
+    async def test_nothing_between_the_two_values(self):
+        self.hass.states.async_set(HUMIDITY, "53")
+        await self.start(("dry_room", self.inputs))
+        await self.settle(self.tick)
+        self.assert_unit(UNIT, "Smart")
+
+    async def test_nothing_outside_the_hours(self):
+        await self.dry(day_start=at(hours=1), day_end=at(hours=2))
+        self.assert_unit(UNIT, "Smart")
+
+    async def test_mode_changed_by_hand_stays(self):
+        await self.dry()
+        self.units.show(UNIT, "Auto", "low")
+        await self.settle(self.tick)
+        self.assert_unit(UNIT, "Auto", "low")
+        await self.set(HUMIDITY, "45")
+        self.assert_unit(UNIT, "Auto", "low")
+
+    async def test_extraction_chosen_by_hand_stays(self):
+        self.units.show(UNIT, "Expulsion", "high")
+        await self.dry()
+        await self.set(HUMIDITY, "45")
+        self.assert_unit(UNIT, "Expulsion", "high")
+
+    async def test_the_day_ends(self):
+        # Templates look at the clock once a minute: move it by hand.
+        await self.dry(day_start=at(hours=-1), day_end=at(seconds=3))
+        self.assert_unit(UNIT, "Expulsion")
+        await self.settle(2.5)
+        await self.set(HUMIDITY, "57")
+        self.assert_unit(UNIT, "Smart", "medium")
+        await self.settle(self.tick)
+        self.assert_unit(UNIT, "Smart")
+
+    async def test_schedule_at_the_end_of_the_day_wins(self):
+        await self.dry()
+        self.hass.states.async_set(HUMIDITY, "45")
+        self.units.show(UNIT, "Night", "low")
+        await self.settle()
+        self.assert_unit(UNIT, "Night", "low")
+
+    async def test_turned_off_meanwhile(self):
+        await self.dry()
+        self.units.show(UNIT, "Off")
+        await self.set(HUMIDITY, "45")
+        self.assert_unit(UNIT, "Off")
+        self.units.show(UNIT, "Expulsion")
+        await self.settle()
+        self.assert_unit(UNIT, "Smart", "medium")
+
+    async def test_held_by_the_damp_air_protection(self):
+        self.units.show(UNIT, "Off", "low", held=("Smart", "medium"))
+        await self.dry()
+        self.assertEqual(self.hass.states.get(UNIT).attributes["held_mode"], "Smart")
+        self.units.release(UNIT)
+        await self.settle(self.tick)
+        self.assert_unit(UNIT, "Expulsion")
+
+    async def test_restart_while_drying(self):
+        self.hass.states.async_set(HUMIDITY, "52")
+        self.units.show(UNIT, "Expulsion", "medium")
+        await self.start(
+            ("dry_room", {**self.inputs, "restart_mode": "Surveillance"}),
+            last_triggered=dt_util.utcnow() - timedelta(hours=5),
+            restarted=True,
+        )
+        self.assert_unit(UNIT, "Surveillance")
+
+    async def test_edited_while_drying(self):
+        self.hass.states.async_set(HUMIDITY, "52")
+        self.units.show(UNIT, "Expulsion", "medium")
+        await self.start(
+            ("dry_room", self.inputs),
+            last_triggered=dt_util.utcnow() - timedelta(hours=5),
+        )
+        self.assert_unit(UNIT, "Expulsion")
+        self.hass.bus.async_fire("automation_reloaded")
+        await self.settle()
+        self.assert_unit(UNIT, "Smart")
 
 
 class HelpersTest(BlueprintTest):
