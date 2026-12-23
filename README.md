@@ -37,6 +37,30 @@
 - **Temperature and humidity sensors** with long-term statistics, for history graphs and automations.
 - **Translated** into Czech, Danish, Dutch, English, French, German, Italian, Polish, Portuguese, Spanish and Swedish.
 
+## Compared with the official integration
+
+The manufacturer, Südwind, maintains an [official integration](https://github.com/ambientika-eu/HomeAssistant-integration-for-Ambientika), and it is a good one. Both projects grew from the same code, and this one reuses some of its ideas and translations, [with credit](#credits).
+
+| | Ambientika Plus | Official |
+| --- | --- | --- |
+| Climate control and averaged readings | Yes | Yes |
+| Twilight sensor sensitivity | Yes | Yes |
+| Check that a filter reset worked | Yes | Yes, and it also resets the master of the zone |
+| 11 languages | Yes | Yes |
+| [Sidebar panel](#the-panel) with history | Yes | No |
+| [Dashboard card](#dashboard-card) | Yes | No |
+| [Schedules](#schedule) in the interface | Yes | No |
+| [Alerts](#alerts) in Repairs | Yes | No |
+| [Ready-made automations](#ready-made-automations) (blueprints) | Yes | No |
+| Firmware versions | Yes, if the cloud reports them | No |
+| Protection from damp outdoor air | [Yes](#damp-air-protection) | Yes, based on the dew point |
+| Radon protection | No | Yes |
+| Maintained by the manufacturer | No | Yes |
+
+Choose Ambientika Plus if you want a ready-made interface, and the official one if you need radon protection or prefer the manufacturer's own integration. Both use the `ambientika` domain, so only one can be installed at a time.
+
+_Compared on 22 December 2026 with version 1.6.1 of the official integration._
+
 ## The panel
 
 ### Overview
