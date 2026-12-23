@@ -1,0 +1,37 @@
+{
+  "dry_room": [
+    { "key": "units", "type": "units" },
+    { "key": "humidity_sensor", "type": "entity", "domains": ["sensor"], "classes": ["humidity"] },
+    { "key": "day_start", "type": "time", "default": "08:00:00" },
+    { "key": "day_end", "type": "time", "default": "20:00:00" },
+    { "key": "start_above", "type": "number", "default": 55, "min": 40, "max": 95, "unit": "%" },
+    { "key": "stop_at", "type": "number", "default": 50, "min": 30, "max": 90, "unit": "%" },
+    { "key": "dry_mode", "type": "mode", "default": "Expulsion", "options": ["Expulsion", "ManualHeatRecovery", "MasterSlaveFlow", "SlaveMasterFlow"] },
+    { "key": "dry_fan", "type": "fan", "default": "medium", "options": ["low", "medium", "high"] },
+    { "key": "restart_mode", "type": "mode", "default": "Smart", "options": ["Smart", "Auto", "Surveillance", "ManualHeatRecovery"], "more": true }
+  ],
+  "window_open": [
+    { "key": "units", "type": "units" },
+    { "key": "windows", "type": "entities", "domains": ["binary_sensor"], "classes": ["window", "door", "opening", "garage_door"] },
+    { "key": "open_minutes", "type": "number", "default": 2, "min": 0, "max": 60, "unit": "min" },
+    { "key": "closed_minutes", "type": "number", "default": 1, "min": 0, "max": 60, "unit": "min" }
+  ],
+  "after_shower": [
+    { "key": "units", "type": "units" },
+    { "key": "humidity_sensor", "type": "entity", "domains": ["sensor"], "classes": ["humidity"] },
+    { "key": "threshold", "type": "number", "default": 70, "min": 40, "max": 95, "unit": "%" },
+    { "key": "boost_mode", "type": "mode", "default": "Expulsion", "options": ["Expulsion", "ManualHeatRecovery", "MasterSlaveFlow", "SlaveMasterFlow", "TimedExpulsion"] },
+    { "key": "boost_fan", "type": "fan", "default": "high", "options": ["low", "medium", "high"] },
+    { "key": "max_minutes", "type": "number", "default": 30, "min": 5, "max": 180, "unit": "min" },
+    { "key": "reference_sensor", "type": "entity", "domains": ["sensor"], "classes": ["humidity"], "optional": true, "more": true },
+    { "key": "margin", "type": "number", "default": 15, "min": 6, "max": 50, "unit": "%", "more": true },
+    { "key": "restart_mode", "type": "mode", "default": "Smart", "options": ["Smart", "Auto", "ManualHeatRecovery"], "more": true }
+  ],
+  "night_mode": [
+    { "key": "units", "type": "units" },
+    { "key": "night_start", "type": "time", "default": "22:30:00" },
+    { "key": "night_end", "type": "time", "default": "07:00:00" },
+    { "key": "day_mode", "type": "mode", "default": "Smart", "options": ["Smart", "Auto", "ManualHeatRecovery"] },
+    { "key": "night_entity", "type": "entity", "domains": ["schedule", "input_boolean", "binary_sensor", "switch"], "optional": true, "more": true }
+  ]
+}

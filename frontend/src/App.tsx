@@ -5,11 +5,12 @@ import { useDevices, errorMessage, prefersReducedMotion } from "./hooks";
 import { Overview } from "./Overview";
 import { History } from "./History";
 import { Diagnostics } from "./Diagnostics";
+import { AutomationsPanel } from "./Automations";
 import { SchedulePanel } from "./Schedule";
 import { Icon, mdiMenu, mdiRefresh } from "./icons";
 import type { Hass } from "./types";
 
-type Tab = "overview" | "history" | "schedule" | "diagnostics";
+type Tab = "overview" | "history" | "schedule" | "automations" | "diagnostics";
 
 export interface Toast {
   id: number;
@@ -91,7 +92,7 @@ export function App({ hass, narrow, host }: { hass: Hass; narrow: boolean; host:
         )}
         <h1 className="ak-title">{t.title}</h1>
         <nav className="ak-tabs" role="tablist">
-          {(["overview", "history", "schedule", "diagnostics"] as Tab[]).map((name) => (
+          {(["overview", "history", "schedule", "automations", "diagnostics"] as Tab[]).map((name) => (
             <button
               key={name}
               role="tab"
@@ -146,6 +147,7 @@ export function App({ hass, narrow, host }: { hass: Hass; narrow: boolean; host:
             {tab === "overview" && <Overview ctx={ctx} devices={data.devices} />}
             {tab === "history" && <History ctx={ctx} devices={data.devices} />}
             {tab === "schedule" && <SchedulePanel ctx={ctx} devices={data.devices} />}
+            {tab === "automations" && <AutomationsPanel ctx={ctx} devices={data.devices} />}
             {tab === "diagnostics" && <Diagnostics ctx={ctx} data={data} />}
           </>
         )}

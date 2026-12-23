@@ -131,6 +131,13 @@ select {
   margin-left: auto;
 }
 
+/* Five tabs need the room first. */
+@media (max-width: 1150px) {
+  .ak-toolbar-end .ak-small {
+    display: none;
+  }
+}
+
 .is-narrow .ak-toolbar {
   gap: 4px;
   padding: 0 4px;
@@ -1218,6 +1225,57 @@ select.ak-select {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 12px;
+}
+
+/* Automations tab */
+.ak-automations-intro,
+.ak-automation-text {
+  margin: 0;
+}
+
+.ak-automations-update {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ak-automation-kind {
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px;
+}
+
+.ak-automation-kind p {
+  margin: 0;
+  flex: 1;
+  line-height: 1.5;
+}
+
+.ak-automation-running {
+  color: var(--ak-accent);
+}
+
+/* Clear of the toolbar when it scrolls into view. */
+.ak-schedule-editor {
+  scroll-margin-top: 72px;
+}
+
+.ak-automation-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  align-items: end;
+  gap: 12px;
+}
+
+.ak-automation-more summary {
+  margin-bottom: 12px;
+  cursor: pointer;
+  color: var(--ak-muted);
+}
+
+.ak-select[aria-invalid="true"] {
+  outline: 2px solid var(--ak-error);
 }
 
 @media (prefers-reduced-motion: reduce) {
