@@ -24,6 +24,14 @@
   --ak-on-accent: var(--text-primary-color, #fff);
   --ak-temp: var(--deep-orange-color, #ff6f22);
   --ak-hum: var(--blue-color, #2196f3);
+  --ak-water: #00897b;
+  --ak-outdoor: var(--ak-muted);
+  /* Told apart also with color blindness, on light and dark cards. */
+  --ak-mode-auto: #7e57c2;
+  --ak-mode-flow: #e07a1f;
+  --ak-mode-recovery: #c2477f;
+  --ak-mode-night: #3f6fd8;
+  --ak-mode-off: color-mix(in srgb, var(--ak-muted) 45%, transparent);
   --ak-ok: var(--success-color, #43a047);
   --ak-warn: var(--warning-color, #ffa600);
   --ak-error: var(--error-color, #db4437);
@@ -570,6 +578,17 @@ select {
   transition: background-color 0.18s;
 }
 
+.ak-automation-grid .is-wide {
+  grid-column: 1 / -1;
+}
+
+.ak-textarea {
+  height: auto;
+  padding: 10px 12px;
+  resize: vertical;
+  cursor: text;
+}
+
 /* The same small triangle as Home Assistant's own menus. */
 select.ak-select {
   appearance: none;
@@ -886,6 +905,10 @@ select.ak-select {
   color: var(--ak-hum);
 }
 
+.ak-plot.is-water svg:not(.ak-icon) {
+  color: var(--ak-water);
+}
+
 .ak-plot-header {
   display: flex;
   flex-wrap: wrap;
@@ -949,6 +972,15 @@ select.ak-select {
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
+}
+
+.ak-line.is-outdoor {
+  stroke: var(--ak-outdoor);
+  stroke-dasharray: 5 5;
+}
+
+.ak-plot-header .ak-plot-lines {
+  margin: 0;
 }
 
 .ak-spread {
@@ -1041,6 +1073,38 @@ select.ak-select {
 
 .ak-key.is-air-4 {
   --key: var(--ak-air-4);
+}
+
+.ak-key.is-water {
+  --key: var(--ak-water);
+}
+
+.ak-key.is-outdoor {
+  --key: var(--ak-outdoor);
+}
+
+.is-mode-auto {
+  --key: var(--ak-mode-auto);
+}
+
+.is-mode-flow {
+  --key: var(--ak-mode-flow);
+}
+
+.is-mode-recovery {
+  --key: var(--ak-mode-recovery);
+}
+
+.is-mode-night {
+  --key: var(--ak-mode-night);
+}
+
+.is-mode-off {
+  --key: var(--ak-mode-off);
+}
+
+.ak-mode-band {
+  fill: var(--key);
 }
 
 /* Diagnostics */
@@ -1373,4 +1437,8 @@ select.ak-select {
     margin-left: 2px;
     font-size: var(--ak-size-s);
   }
+}
+
+.ak-icon.is-water {
+  color: var(--ak-water);
 }

@@ -145,7 +145,7 @@ export function App({ hass, narrow, host }: { hass: Hass; narrow: boolean; host:
         {data && data.devices.length > 0 && (
           <>
             {tab === "overview" && <Overview ctx={ctx} devices={data.devices} />}
-            {tab === "history" && <History ctx={ctx} devices={data.devices} />}
+            {tab === "history" && <History ctx={ctx} devices={data.devices} accounts={data.accounts} />}
             {tab === "schedule" && <SchedulePanel ctx={ctx} devices={data.devices} />}
             {tab === "automations" && <AutomationsPanel ctx={ctx} devices={data.devices} />}
             {tab === "diagnostics" && <Diagnostics ctx={ctx} data={data} />}

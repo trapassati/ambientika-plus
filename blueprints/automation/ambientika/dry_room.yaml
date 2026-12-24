@@ -12,6 +12,17 @@ blueprint:
     - If you change the mode while the room is drying, your choice stays until
     the room is dry or the day ends.
 
+    - Extraction draws cold air past the unit's own sensor, and colder air shows
+    a higher percentage with the same water in it. If the device of the humidity
+    sensor also has a temperature sensor, the percentages are corrected for
+    this: they refer to the temperature the room had when drying started.
+
+    - If the water in the air has not dropped by 5% after the hours you choose,
+    the units go back to normal until the next day and you get a notification.
+
+    - After drying, the automation waits an hour before it looks at the room
+    again, so that the sensor can warm up.
+
     - It works with the damp air protection: a unit that is held back dries the
     room when the protection ends.
 
@@ -37,6 +48,7 @@ blueprint:
       description: >-
         A sensor in the room, or the "Humidity (average)" sensor of the
         Ambientika. Its plain "Humidity" sensor jumps as the airflow reverses.
+        A separate sensor, away from the unit, is the most reliable.
       selector:
         entity:
           filter:
@@ -106,12 +118,37 @@ blueprint:
               value: medium
             - label: High
               value: high
+    check_hours:
+      name: Give up after
+      description: >-
+        If the room has not become drier in this time, stop for the day and
+        notify. 0 to never give up. Needs a humidity sensor whose device
+        measures the temperature too.
+      default: 3
+      selector:
+        number:
+          min: 0
+          max: 12
+          unit_of_measurement: h
+    notice:
+      name: Notification
+      description: >-
+        {hours}, {before} and {after} are replaced with the hours and the grams
+        of water per cubic metre.
+      default: >-
+        After {hours} hours of drying, the air holds {after} g/m³ of water; it
+        was {before} at the start. The units are back to normal for today.
+        Moisture may be coming in as fast as it leaves: try another mode or
+        speed.
+      selector:
+        text:
+          multiline: true
     restart_mode:
       name: Mode after a restart
       description: >-
         If Home Assistant restarts, or you edit this automation, while the room
         is drying, the previous mode is lost and the units go to this one. If
-        the room is still humid, drying then starts again.
+        the room is still humid, drying starts again an hour later.
       default: Smart
       selector:
         select:
@@ -137,6 +174,36 @@ variables:
   start_above: !input start_above
   stop_at: !input stop_at
   boost_mode: !input dry_mode
+  check_hours: !input check_hours
+  notice: !input notice
+  # The temperature measured next to the humidity. An Ambientika has a plain
+  # and an average sensor of each, and the average has the longer name.
+  temperature_sensor: >-
+    {% set device = device_id(humidity_sensor) %}
+    {% set ns = namespace(temperature=[], humidity=[]) %}
+    {% for entity in (device_entities(device) if device else []) %}
+      {% if entity.startswith('sensor.') %}
+        {% if is_state_attr(entity, 'device_class', 'temperature') %}
+          {% set ns.temperature = ns.temperature + [[entity | length, entity]] %}
+        {% elif is_state_attr(entity, 'device_class', 'humidity') %}
+          {% set ns.humidity = ns.humidity + [[entity | length, entity]] %}
+        {% endif %}
+      {% endif %}
+    {% endfor %}
+    {% set average = (ns.humidity | sort | last | default(['', '']))[1]
+       == humidity_sensor and ns.humidity | count > 1 %}
+    {% set found = ns.temperature | sort %}
+    {{ ((found | last if average else found | first) | default(['', '']))[1] }}
+  # °C and g/m³ before the units change anything, none if not known.
+  start_temperature: >-
+    {% set t = states(temperature_sensor) | float(none) if temperature_sensor
+       else none %}
+    {{ (t - 32) / 1.8 if t is number and is_state_attr(temperature_sensor,
+       'unit_of_measurement', '°F') else t }}
+  start_water: >-
+    {% set t, rh = start_temperature, states(humidity_sensor) | float(none) %}
+    {{ 13.2447 * rh * e ** (17.62 * t / (243.12 + t)) / (273.15 + t)
+       if t is number and rh is number else none }}
   # What the units that can start now go back to.
   before: >-
     {% set ns = namespace(list=[]) %}
@@ -201,6 +268,14 @@ actions:
              | list | count == 0 }}
         timeout:
           minutes: 5
+      - variables:
+          was_drying: >-
+            {% set ns = namespace(found=false) %}
+            {% for unit in units if boost_mode in [
+               state_attr(unit, 'preset_mode'), state_attr(unit, 'held_mode')] %}
+              {% set ns.found = true %}
+            {% endfor %}
+            {{ ns.found }}
       - repeat:
           for_each: "{{ units }}"
           sequence:
@@ -216,6 +291,13 @@ actions:
                   data:
                     preset_mode: !input restart_mode
                   continue_on_error: true
+      - alias: Let the sensor warm up before the next check
+        if:
+          - condition: template
+            value_template: "{{ was_drying }}"
+        then:
+          - delay:
+              minutes: 60
       - stop: The units are back to normal
   - repeat:
       for_each: "{{ before }}"
@@ -232,12 +314,70 @@ actions:
           data:
             preset_mode: "{{ boost_mode }}"
           continue_on_error: true
-  - alias: Until the room is dry or the day ends
+  - alias: Until the room is dry or the day ends, but not for hours in vain
     wait_template: >-
       {% set time = now().strftime('%H:%M:%S') %}
       {% set day = day_start <= time < day_end if day_start < day_end
          else time >= day_start or time < day_end %}
-      {{ not day or states(humidity_sensor) | float(100) <= stop_at }}
+      {% set rh = states(humidity_sensor) | float(100) %}
+      {% set t = states(temperature_sensor) | float(none) if temperature_sensor
+         else none %}
+      {% if t is number and start_temperature is number %}
+        {% if is_state_attr(temperature_sensor, 'unit_of_measurement', '°F') %}
+          {% set t = (t - 32) / 1.8 %}
+        {% endif %}
+        {% set t0 = start_temperature %}
+        {% set rh = rh * e ** (17.62 * t / (243.12 + t)
+           - 17.62 * t0 / (243.12 + t0)) * (273.15 + t0) / (273.15 + t) %}
+      {% endif %}
+      {{ not day or rh <= stop_at }}
+    timeout:
+      hours: "{{ check_hours if check_hours > 0 else 48 }}"
+  - variables:
+      water: >-
+        {% set rh = states(humidity_sensor) | float(none) %}
+        {% set t = states(temperature_sensor) | float(none)
+           if temperature_sensor else none %}
+        {% if t is number and is_state_attr(temperature_sensor,
+           'unit_of_measurement', '°F') %}
+          {% set t = (t - 32) / 1.8 %}
+        {% endif %}
+        {{ 13.2447 * rh * e ** (17.62 * t / (243.12 + t)) / (273.15 + t)
+           if t is number and rh is number else none }}
+  - variables:
+      # Only if a unit is really drying: it may be off or held back.
+      in_vain: >-
+        {% set ns = namespace(drying=false) %}
+        {% for item in before
+           if is_state_attr(item.unit, 'preset_mode', boost_mode)
+           and states(item.unit) not in ['off', 'unavailable', 'unknown']
+           and not state_attr(item.unit, 'held_mode') %}
+          {% set ns.drying = true %}
+        {% endfor %}
+        {{ not wait.completed and check_hours > 0 and ns.drying
+           and water is number and start_water is number
+           and water > start_water * 0.95 }}
+  - if:
+      - condition: template
+        value_template: "{{ not wait.completed and not in_vain }}"
+    then:
+      - alias: It is working, go on until the room is dry or the day ends
+        wait_template: >-
+          {% set time = now().strftime('%H:%M:%S') %}
+          {% set day = day_start <= time < day_end if day_start < day_end
+             else time >= day_start or time < day_end %}
+          {% set rh = states(humidity_sensor) | float(100) %}
+          {% set t = states(temperature_sensor) | float(none) if temperature_sensor
+             else none %}
+          {% if t is number and start_temperature is number %}
+            {% if is_state_attr(temperature_sensor, 'unit_of_measurement', '°F') %}
+              {% set t = (t - 32) / 1.8 %}
+            {% endif %}
+            {% set t0 = start_temperature %}
+            {% set rh = rh * e ** (17.62 * t / (243.12 + t)
+               - 17.62 * t0 / (243.12 + t0)) * (273.15 + t0) / (273.15 + t) %}
+          {% endif %}
+          {{ not day or rh <= stop_at }}
   - alias: Let a schedule at the same time go first
     delay:
       seconds: 30
@@ -298,6 +438,48 @@ actions:
           then:
             - delay:
                 seconds: 30
+      # Looks at the units again: before 2025.4 the change to `pending` above
+      # does not reach this condition.
       until:
         - condition: template
-          value_template: "{{ pending | count == 0 }}"
+          value_template: >-
+            {% set ns = namespace(waiting=false) %}
+            {% for item in pending
+               if states(item.unit) in ['off', 'unavailable', 'unknown']
+               or state_attr(item.unit, 'held_mode')
+               or is_state_attr(item.unit, 'preset_mode', boost_mode) %}
+              {% set ns.waiting = true %}
+            {% endfor %}
+            {{ not ns.waiting }}
+  - if:
+      - condition: template
+        value_template: "{{ in_vain }}"
+    then:
+      - action: persistent_notification.create
+        data:
+          title: >-
+            Ambientika · {{ before | map(attribute='unit')
+            | map('state_attr', 'friendly_name') | join(', ') }}
+          message: >-
+            {{ notice | replace('{hours}', check_hours | round(0) | string)
+               | replace('{before}', start_water | round(1) | string)
+               | replace('{after}', water | round(1) | string) }}
+      # The same event as the alerts of the integration, for phone notifications.
+      - event: ambientika_alert
+        event_data:
+          type: not_drying
+          device: >-
+            {{ before | map(attribute='unit')
+               | map('state_attr', 'friendly_name') | join(', ') }}
+          active: true
+      - alias: Not again until the day is over
+        wait_template: >-
+          {% set time = now().strftime('%H:%M:%S') %}
+          {{ not (day_start <= time < day_end if day_start < day_end
+             else time >= day_start or time < day_end) }}
+        timeout:
+          hours: 12
+    else:
+      - alias: Let the sensor warm up before the next check
+        delay:
+          minutes: 60

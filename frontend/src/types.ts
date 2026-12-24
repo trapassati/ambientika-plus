@@ -85,6 +85,8 @@ export interface AmbientikaAccount {
   last_update: string | null;
   update_interval: number | null;
   alerts?: AmbientikaAlert[];
+  /** The sensors chosen for the damp air protection. */
+  outdoor?: { temperature?: string | null; humidity?: string | null };
 }
 
 export interface AmbientikaAlert {

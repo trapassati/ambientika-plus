@@ -14,7 +14,7 @@ export type Kind = keyof typeof definitions;
 
 export interface Field {
   key: string;
-  type: "units" | "entity" | "entities" | "time" | "number" | "mode" | "fan";
+  type: "units" | "entity" | "entities" | "time" | "number" | "mode" | "fan" | "text";
   default?: string | number;
   options?: string[];
   domains?: string[];

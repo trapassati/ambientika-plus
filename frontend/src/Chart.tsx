@@ -4,21 +4,25 @@ import {
   AIR_LEVELS,
   axisTicks,
   curve,
+  modeAt,
+  modeGroup,
   stretches,
   summary,
   timeTicks,
   type ChartData,
+  type ModeGroup,
+  type ModePeriod,
   type Series,
 } from "./chart-data";
 import { formatNumber, prefersReducedMotion } from "./hooks";
-import { Icon, mdiAirFilter, mdiThermometer, mdiWaterPercent } from "./icons";
+import { Icon, mdiAirFilter, mdiFan, mdiThermometer, mdiWater, mdiWaterPercent } from "./icons";
 import type { Strings } from "./i18n";
 
 const HEIGHT = 150;
 const PAD = { top: 10, right: 10, bottom: 8, left: 44 };
 
 /**
- * Temperature, humidity and air quality, one above the other on the same time
+ * Mode, temperature, humidity, water and air quality, one above the other on the same time
  * axis. Each has its own scale, so lines never cross by accident.
  */
 export function Chart({
@@ -106,6 +110,16 @@ export function Chart({
   const activeAir = active != null ? data.air[active] : null;
   const temp = (value: number) => `${formatNumber(value, 1, language)} °C`;
   const hum = (value: number) => `${formatNumber(value, 0, language)}%`;
+  const activeMode = active != null ? modeAt(data.modes, start + active * step) : undefined;
+  const activeWater = active != null ? data.water[active] : null;
+  const activeOut = active != null ? data.outdoorWater[active] : null;
+  const outAir = active != null && [
+    data.outdoorTemperature[active] && temp(data.outdoorTemperature[active].mean),
+    data.outdoorHumidity[active] && hum(data.outdoorHumidity[active].mean),
+  ].filter(Boolean).join(" · ");
+  const water = (value: number) => `${formatNumber(value, 1, language)} g/m³`;
+  const hasWater = data.water.some(Boolean);
+  const hasOutdoor = data.outdoorWater.some(Boolean);
   const tooltipX = active != null ? at(active) : 0;
 
   return (
@@ -121,11 +135,26 @@ export function Chart({
       onBlur={() => setActive(null)}
       onKeyDown={onKeyDown}
     >
+      {data.modes.some((period) => period.mode) && (
+        <ModeBand modes={data.modes} {...{ at, width, active, t, x, start, end }} />
+      )}
       {data.temperature.length > 0 && (
         <Plot kind="temp" label={t.temperature} series={data.temperature} unit="°" show={temp} {...{ at, width, ticks, x, active, t, spread }} />
       )}
       {data.humidity.length > 0 && (
         <Plot kind="hum" label={t.humidity} series={data.humidity} unit="%" show={hum} {...{ at, width, ticks, x, active, t, spread }} />
+      )}
+      {hasWater && (
+        <Plot
+          kind="water"
+          label={t.water}
+          series={data.water}
+          outdoor={hasOutdoor ? data.outdoorWater : undefined}
+          unit=""
+          show={water}
+          {...{ at, width, ticks, x, active, t }}
+          spread={false}
+        />
       )}
       {data.air.length > 0 && <AirBand series={data.air} {...{ at, width, active, t }} />}
 
@@ -136,7 +165,7 @@ export function Chart({
           </text>
         ))}
       </svg>
-      <p className="ak-chart-note">{spread ? t.chart_note_spread : t.chart_note}</p>
+      <p className="ak-chart-note">{spread ? t.chart_note_spread : t.chart_note}{hasOutdoor && ` ${t.water_note}`}</p>
 
       {active != null && (
         <div
@@ -145,8 +174,18 @@ export function Chart({
           style={tooltipX > width / 2 ? { right: width - tooltipX + 12 } : { left: tooltipX + 12 }}
         >
           <div className="ak-tooltip-time">{tooltipFormat.format(start + active * step)}</div>
+          {activeMode?.mode && (
+            <TooltipRow
+              kind={`mode-${modeGroup(activeMode.mode)}`}
+              label={t.mode}
+              value={modeText(activeMode, t)}
+            />
+          )}
           {activeTemp && <TooltipRow kind="temp" label={t.temperature} value={temp(activeTemp.mean)} />}
           {activeHum && <TooltipRow kind="hum" label={t.humidity} value={hum(activeHum.mean)} />}
+          {activeWater && <TooltipRow kind="water" label={t.water} value={water(activeWater.mean)} />}
+          {activeOut && <TooltipRow kind="outdoor" label={`${t.water} (${t.outdoors.toLowerCase()})`} value={water(activeOut.mean)} />}
+          {outAir && <TooltipRow kind="outdoor" label={t.outdoors} value={outAir} />}
           {activeAir && (
             <TooltipRow
               kind={`air-${Math.round(activeAir.mean)}`}
@@ -154,7 +193,7 @@ export function Chart({
               value={t.air[AIR_LEVELS[Math.round(activeAir.mean)]]}
             />
           )}
-          {!activeTemp && !activeHum && !activeAir && "—"}
+          {!activeTemp && !activeHum && !activeAir && !activeMode?.mode && !outAir && "—"}
         </div>
       )}
     </div>
@@ -171,6 +210,9 @@ function TooltipRow({ kind, label, value }: { kind: string; label: string; value
   );
 }
 
+const modeText = ({ mode, fan }: ModePeriod, t: Strings) =>
+  [t.modes[mode!] ?? mode, fan && (t.fan[fan] ?? fan)].filter(Boolean).join(" · ");
+
 interface Shared {
   at: (index: number) => number;
   width: number;
@@ -182,6 +224,7 @@ function Plot({
   kind,
   label,
   series,
+  outdoor,
   unit,
   show,
   at,
@@ -192,9 +235,11 @@ function Plot({
   t,
   spread,
 }: Shared & {
-  kind: "temp" | "hum";
+  kind: "temp" | "hum" | "water";
   label: string;
   series: Series;
+  /** The same measure outdoors, as a plain second line. */
+  outdoor?: Series;
   unit: string;
   show: (value: number) => string;
   ticks: number[];
@@ -204,7 +249,8 @@ function Plot({
 }) {
   const id = useId();
   const stats = summary(series)!;
-  const axis = axisTicks(stats.min, stats.max);
+  const outside = outdoor && summary(outdoor);
+  const axis = axisTicks(Math.min(stats.min, outside?.min ?? Infinity), Math.max(stats.max, outside?.max ?? -Infinity));
   const [lo, hi] = [axis[0], axis[axis.length - 1]];
   const bottom = HEIGHT - PAD.bottom;
   const y = (value: number) => bottom - ((value - lo) / (hi - lo)) * (bottom - PAD.top);
@@ -215,8 +261,20 @@ function Plot({
   return (
     <section className={`ak-plot is-${kind}`}>
       <header className="ak-plot-header">
-        <Icon path={kind === "temp" ? mdiThermometer : mdiWaterPercent} size={20} className={`is-${kind}`} />
+        <Icon path={{ temp: mdiThermometer, hum: mdiWaterPercent, water: mdiWater }[kind]} size={20} className={`is-${kind}`} />
         <h3>{label}</h3>
+        {outdoor && (
+          <ul className="ak-plot-lines">
+            <li>
+              <span className="ak-key is-water" />
+              {t.indoors}
+            </li>
+            <li>
+              <span className="ak-key is-outdoor" />
+              {t.outdoors}
+            </li>
+          </ul>
+        )}
         <dl>
           {(["min", "avg", "max"] as const).map((name) => (
             <div key={name}>
@@ -248,6 +306,11 @@ function Plot({
         <g className="ak-plot-data">
           {/* Gives the group the size of the plot, for the reveal. */}
           <rect width={width} height={HEIGHT} fill="none" />
+          {outdoor &&
+            stretches(outdoor).map(({ from, items }) => {
+              const line = items.map((value, i): [number, number] => [at(from + i), y(value.mean)]);
+              return <path key={from} d={`M${line[0]}${curve(line)}`} className="ak-line is-outdoor" />;
+            })}
           {stretches(series).map(({ from, items }) => {
             const line = items.map((value, i): [number, number] => [at(from + i), y(value.mean)]);
             const top = items.map((value, i): [number, number] => [at(from + i), y(value.max)]);
@@ -271,6 +334,73 @@ function Plot({
           <line x1={at(active)} x2={at(active)} y1={PAD.top} y2={HEIGHT} className="ak-crosshair" />
         )}
         {active != null && point && <circle cx={at(active)} cy={y(point.mean)} r={5} className="ak-dot" />}
+      </svg>
+    </section>
+  );
+}
+
+const GROUPS: ModeGroup[] = ["auto", "recovery", "night", "flow", "off"];
+
+/** What the device was doing. Drawn at the exact times, not at the steps. */
+function ModeBand({
+  modes,
+  x,
+  start,
+  end,
+  at,
+  width,
+  active,
+  t,
+}: Shared & { modes: ModePeriod[]; x: (time: number) => number; start: number; end: number }) {
+  // A new fan speed alone does not start a new block.
+  const blocks: { mode: string; from: number; to: number }[] = [];
+  modes.forEach(({ mode, start: began }, i) => {
+    const from = Math.max(began, start);
+    const to = Math.min(modes[i + 1]?.start ?? end, end);
+    if (!mode || to <= from) return;
+    const last = blocks.at(-1);
+    if (last?.mode === mode && last.to === from) last.to = to;
+    else blocks.push({ mode, from, to });
+  });
+  const names = (group: ModeGroup) =>
+    [...new Set(blocks.map((block) => block.mode))]
+      .filter((mode) => modeGroup(mode) === group)
+      .map((mode) => t.modes[mode] ?? mode)
+      .join(", ");
+
+  return (
+    <section className="ak-plot">
+      <header className="ak-plot-header">
+        <Icon path={mdiFan} size={20} />
+        <h3>{t.mode}</h3>
+        <ul>
+          {GROUPS.filter(names).map((group) => (
+            <li key={group}>
+              <span className={`ak-key is-mode-${group}`} />
+              {names(group)}
+            </li>
+          ))}
+        </ul>
+      </header>
+      <svg width={width} height={28} aria-hidden="true">
+        <g className="ak-plot-data">
+          <rect width={width} height={28} fill="none" />
+          {blocks.map(({ mode, from, to }) => {
+            const length = x(to) - x(from);
+            return (
+              <rect
+                key={from}
+                x={x(from)}
+                y={8}
+                width={Math.max(length - 1.5, 1)}
+                height={12}
+                rx={Math.min(4, length / 3)}
+                className={`ak-mode-band is-mode-${modeGroup(mode)}`}
+              />
+            );
+          })}
+        </g>
+        {active != null && <line x1={at(active)} x2={at(active)} y1={0} y2={28} className="ak-crosshair" />}
       </svg>
     </section>
   );

@@ -49,6 +49,12 @@ const list = (value: Value | undefined): string[] =>
 const friendlyName = (hass: Hass, entityId: string): string =>
   hass.states[entityId]?.attributes.friendly_name ?? entityId;
 
+/** Whether the sensor belongs to one of the units. */
+function isOwnSensor(hass: Hass, sensor: string | undefined, units: (string | undefined)[]): boolean {
+  const deviceId = sensor && hass.entities?.[sensor]?.device_id;
+  return !!deviceId && units.some((unit) => unit && hass.entities?.[unit]?.device_id === deviceId);
+}
+
 /** The 30 minute average humidity of a unit, steadier than its plain reading. */
 function averageHumidity(hass: Hass, unit: string | undefined): string | undefined {
   const deviceId = unit && hass.entities?.[unit]?.device_id;
@@ -58,11 +64,12 @@ function averageHumidity(hass: Hass, unit: string | undefined): string | undefin
   )?.entity_id;
 }
 
-function newInputs(hass: Hass, kind: Kind, units: string[]): Inputs {
+function newInputs(hass: Hass, kind: Kind, units: string[], notice: string): Inputs {
   const inputs: Inputs = {};
   for (const field of FIELDS[kind]) inputs[field.key] = field.default;
   inputs.units = units.length === 1 ? units : [];
   if (kind === "dry_room") inputs.humidity_sensor = averageHumidity(hass, list(inputs.units)[0]);
+  if (kind === "dry_room") inputs.notice = notice;
   return inputs;
 }
 
@@ -257,7 +264,7 @@ export function AutomationsPanel({ ctx, devices }: { ctx: PanelContext; devices:
           devices={devices}
           kind={editing.kind}
           value={editing.config?.use_blueprint.input}
-          initial={() => newInputs(hass, editing.kind, units)}
+          initial={() => newInputs(hass, editing.kind, units, t.auto.notice)}
           busy={busy}
           onCancel={() => setEditing(null)}
           onSave={(inputs) => askIfRunning(isRunning(editing), t.save, () => save(editing, inputs))}
@@ -356,7 +363,8 @@ function AutomationEditor({
   const [inputs, setInputs] = useState<Inputs>(() => {
     if (!value) return initial();
     const defaults = Object.fromEntries(FIELDS[kind].map((f) => [f.key, f.default]));
-    return { ...defaults, ...value };
+    // The default notification of the blueprint is in English.
+    return { ...defaults, ...(kind === "dry_room" && { notice: t.auto.notice }), ...value };
   });
   const set = (key: string, next: Value | undefined) => setInputs((current) => ({ ...current, [key]: next }));
 
@@ -476,6 +484,15 @@ function AutomationEditor({
             onChange={(e) => set(field.key, e.target.value === "" ? undefined : Number(e.target.value))}
           />
         );
+      case "text":
+        return (
+          <textarea
+            className="ak-select ak-textarea"
+            rows={4}
+            value={String(current ?? "")}
+            onChange={(e) => set(field.key, e.target.value)}
+          />
+        );
       default: {
         const names = field.type === "fan" ? t.fan : t.modes;
         const options = field.options!.includes(String(current)) ? field.options! : [String(current), ...field.options!];
@@ -507,7 +524,7 @@ function AutomationEditor({
             {control(field)}
           </div>
         ) : (
-          <label key={field.key} className="ak-field">
+          <label key={field.key} className={`ak-field${field.type === "text" ? " is-wide" : ""}`}>
             <span className="ak-label">{label(field)}</span>
             {control(field)}
           </label>
@@ -549,6 +566,9 @@ function AutomationEditor({
 
       {grid(main)}
       {wrongOrder && <div className="ak-small ak-warning-text">{t.auto.wrong_order}</div>}
+      {kind === "dry_room" && isOwnSensor(hass, list(inputs.humidity_sensor)[0], devices.map((d) => d.entities.climate)) && (
+        <div className="ak-muted ak-small">{t.auto.own_sensor_note}</div>
+      )}
       {extracts && <div className="ak-muted ak-small">{t.auto.extraction_note}</div>}
 
       {more.length > 0 && (
