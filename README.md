@@ -78,10 +78,10 @@ The panel follows the Home Assistant theme (fonts, sizes and colors, light or da
 
 ### History
 
-Temperature and humidity for the last 24 hours, 7 days or 30 days, each in its own plot on the same time axis, with the air quality as a coloured band. Hover, tap or use the arrow keys for the exact values. The 24 hour range shows a 30 minute average, because single readings jump when the airflow reverses. The 7 and 30 day ranges use Home Assistant long-term statistics, which the recorder keeps indefinitely.
+Mode, temperature, humidity and water in the air for the last 24 hours, 7 days or 30 days, each in its own plot on the same time axis, with the air quality as a coloured band. The water, in grams per cubic metre, shows whether a mode really dries the room: the percentage also changes with the temperature. With the outdoor sensors of the [damp air protection](#damp-air-protection), a second line shows the outdoor air, at room temperature; while it is lower, ventilation can dry the room. Hover, tap or use the arrow keys for the exact values. The 24 hour range shows a 30 minute average, because single readings jump when the airflow reverses. The 7 and 30 day ranges use Home Assistant long-term statistics, which the recorder keeps indefinitely; mode and air quality go back as far as the recorder keeps states, 10 days by default.
 
 <p align="center">
-  <img src="docs/images/history.png" alt="Seven days of temperature and humidity for one device">
+  <img src="docs/images/history.png" alt="A day of mode, temperature, humidity and water in the air for one device">
 </p>
 
 ### Schedule
@@ -116,7 +116,7 @@ Each alert goes away by itself when the problem is gone.
   <img src="docs/images/repairs.png" alt="The filter alert in Settings > Repairs, with the button to reset the filter">
 </p>
 
-Every alert that starts or ends also fires an `ambientika_alert` event (`type`: `filter`, `offline` or `cloud`; `device`; `active`: true or false), so you can get a push notification on your phone:
+Every alert that starts or ends also fires an `ambientika_alert` event (`type`: `filter`, `offline` or `cloud`; `device`; `active`: true or false). The [drying automation](#ready-made-automations) fires it too when it gives up, with `type: not_drying` and only `active: true`. With it you can get a push notification on your phone:
 
 ```yaml
 triggers:
@@ -180,7 +180,7 @@ Open the **Automations** tab of the panel, choose one, fill in the form and save
 | --- | --- | --- |
 | **Off while a window is open** | Turns the units off when a window or door stays open, and back on in the mode and fan speed they had. Needs a contact sensor. | [Import](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftrapassati%2Fambientika-plus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fambientika%2Fwindow_open.yaml) |
 | **More ventilation after a shower** | Runs the units faster while the bathroom is humid, above a fixed value or compared with another room, then puts everything back. Needs a humidity sensor in the bathroom. | [Import](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftrapassati%2Fambientika-plus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fambientika%2Fafter_shower.yaml) |
-| **Dry the room during the day** | Between the times you choose, runs the units at a fixed speed while the room is humid, even with the shutters down, then puts everything back. | [Import](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftrapassati%2Fambientika-plus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fambientika%2Fdry_room.yaml) |
+| **Dry the room during the day** | Between the times you choose, runs the units at a fixed speed while the room is humid, even with the shutters down, then puts everything back. Gives up and notifies if the room does not get drier. | [Import](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftrapassati%2Fambientika-plus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fambientika%2Fdry_room.yaml) |
 | **Night mode** | Night mode in the evening, the mode you choose in the morning. By the clock, or following a schedule helper or a switch such as "sleep mode". | [Import](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftrapassati%2Fambientika-plus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fambientika%2Fnight_mode.yaml) |
 
 - They become ordinary Home Assistant automations, so they keep working without the panel and also appear under **Settings > Automations & scenes**. Only administrators can see and change them in the panel.
@@ -190,6 +190,7 @@ Open the **Automations** tab of the panel, choose one, fill in the form and save
 - Units that were off stay off, and a mode you choose yourself is not changed back.
 - A blueprint imported by hand needs version 1.7.0 or newer and is updated separately: in **Settings > Automations & scenes > Blueprints**, choose **Re-import blueprint** from its menu.
 - In Smart, Auto and Surveillance the units take a dark room for night and slow down, and Smart does not react to humidity. **Dry the room during the day** uses a mode with a fixed speed instead. A schedule that sets a mode while the room is drying wins until the room is dry.
+- **Dry the room during the day** corrects the percentages for the temperature if the device of the humidity sensor measures it too, as the Ambientika does: extraction draws cold air past the sensor, and colder air shows a higher percentage. If the water in the air has not dropped by 5% after 3 hours, it stops until the next day. After drying it waits an hour before it checks the room again.
 - For a mode at fixed times and days, the [schedules](#schedule) in the panel are enough. Do not use them together with the night mode blueprint on the same units.
 
 ## Installation

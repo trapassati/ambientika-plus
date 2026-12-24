@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Chart } from "./Chart";
-import { AIR_LEVELS, HOUR, resample, type ChartData, type Reading } from "./chart-data";
+import { AIR_LEVELS, HOUR, resample, waterSeries, type ChartData, type ModePeriod, type Reading } from "./chart-data";
 import { errorMessage } from "./hooks";
 import { Segmented } from "./Segmented";
 import type { PanelContext } from "./App";
-import type { AmbientikaDevice } from "./types";
+import type { AmbientikaAccount, AmbientikaDevice } from "./types";
 
 type Range = "24h" | "7d" | "30d";
 const RANGE_HOURS: Record<Range, number> = { "24h": 24, "7d": 24 * 7, "30d": 24 * 30 };
@@ -19,7 +19,15 @@ const RESOLUTION: Record<Range, { step: number; window: number }> = {
 type HistoryState = { s: string; lu: number; lc?: number };
 type StatRow = { start: number; mean: number | null; min: number | null; max: number | null };
 
-export function History({ ctx, devices }: { ctx: PanelContext; devices: AmbientikaDevice[] }) {
+export function History({
+  ctx,
+  devices,
+  accounts,
+}: {
+  ctx: PanelContext;
+  devices: AmbientikaDevice[];
+  accounts: AmbientikaAccount[];
+}) {
   const { hass, t } = ctx;
   const [serial, setSerial] = useState(devices[0].serial_number);
   const [range, setRange] = useState<Range>("24h");
@@ -27,7 +35,10 @@ export function History({ ctx, devices }: { ctx: PanelContext; devices: Ambienti
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const device = devices.find((d) => d.serial_number === serial) ?? devices[0];
-  const { temperature, humidity, air_quality } = device.entities;
+  const { temperature, humidity, air_quality, climate } = device.entities;
+  const outdoor = accounts.find((account) => account.entry_id === device.entry_id)?.outdoor;
+  const outdoorTemperature = outdoor?.temperature ?? undefined;
+  const outdoorHumidity = outdoor?.humidity ?? undefined;
   // `hass` changes on every state update; the queries only need the latest one.
   const hassRef = useRef(hass);
   hassRef.current = hass;
@@ -38,9 +49,30 @@ export function History({ ctx, devices }: { ctx: PanelContext; devices: Ambienti
     setError(null);
     const end = new Date();
     const start = new Date(end.getTime() - RANGE_HOURS[range] * HOUR);
-    const measured = [temperature, humidity].filter((id): id is string => !!id);
+    const measured = [temperature, humidity, outdoorTemperature, outdoorHumidity].filter((id): id is string => !!id);
+    // Home Assistant can show temperatures in °F; the chart is in °C.
+    const celsius = (id: string, value: number) =>
+      hassRef.current.states[id]?.attributes.unit_of_measurement === "°F" ? (value - 32) / 1.8 : value;
+
+    // The chart is still useful without the modes.
+    const loadModes = async (): Promise<ModePeriod[]> => {
+      if (!climate) return [];
+      try {
+        const { periods } = await hassRef.current.callWS<{ periods: ModePeriod[] }>({
+          type: "ambientika/modes",
+          entity_id: climate,
+          start_time: start.toISOString(),
+          end_time: end.toISOString(),
+        });
+        return periods.map((period) => ({ ...period, start: period.start * 1000 }));
+      } catch (err) {
+        console.warn("Ambientika: could not load the modes", err);
+        return [];
+      }
+    };
 
     const load = async (): Promise<ChartData> => {
+      const modes = loadModes();
       const readings: Record<string, Reading[]> = {};
       const historyIds = [...(range === "24h" ? measured : []), ...(air_quality ? [air_quality] : [])];
 
@@ -56,7 +88,7 @@ export function History({ ctx, devices }: { ctx: PanelContext; devices: Ambienti
         });
         for (const id of historyIds) {
           readings[id] = (history[id] ?? []).map((row) => {
-            const value = id === air_quality ? AIR_LEVELS.indexOf(row.s) : parseFloat(row.s);
+            const value = id === air_quality ? AIR_LEVELS.indexOf(row.s) : celsius(id, parseFloat(row.s));
             const valid = Number.isFinite(value) && !(id === air_quality && value < 0);
             // An unavailable device leaves a gap in the chart.
             return { t: (row.lu ?? row.lc ?? 0) * 1000, value: valid ? { mean: value, min: value, max: value } : null };
@@ -77,8 +109,10 @@ export function History({ ctx, devices }: { ctx: PanelContext; devices: Ambienti
         for (const id of measured) {
           const rows = (stats[id] ?? []).filter((row) => row.mean != null);
           readings[id] = rows.flatMap((row, i) => {
-            const mean = row.mean as number;
-            const reading: Reading = { t: row.start, value: { mean, min: row.min ?? mean, max: row.max ?? mean } };
+            const mean = celsius(id, row.mean as number);
+            const min = row.min == null ? mean : celsius(id, row.min);
+            const max = row.max == null ? mean : celsius(id, row.max);
+            const reading: Reading = { t: row.start, value: { mean, min, max } };
             const next = rows[i + 1]?.start;
             // Hours without statistics are a gap, not a flat line.
             return next === row.start + HOUR ? [reading] : [reading, { t: row.start + HOUR, value: null }];
@@ -89,12 +123,18 @@ export function History({ ctx, devices }: { ctx: PanelContext; devices: Ambienti
       const { step, window } = RESOLUTION[range];
       const span = { start: start.getTime(), end: end.getTime(), step };
       const series = (id: string | undefined) => (id ? resample(readings[id] ?? [], span, window) : []);
+      const indoor = { temperature: series(temperature), humidity: series(humidity) };
+      const outside = { temperature: series(outdoorTemperature), humidity: series(outdoorHumidity) };
       return {
         ...span,
         range,
-        temperature: series(temperature),
-        humidity: series(humidity),
+        ...indoor,
         air: series(air_quality),
+        water: waterSeries(indoor.temperature, indoor.humidity),
+        outdoorWater: waterSeries(outside.temperature, outside.humidity, indoor.temperature),
+        outdoorTemperature: outside.temperature,
+        outdoorHumidity: outside.humidity,
+        modes: await modes,
       };
     };
 
@@ -105,7 +145,7 @@ export function History({ ctx, devices }: { ctx: PanelContext; devices: Ambienti
     return () => {
       cancelled = true;
     };
-  }, [range, temperature, humidity, air_quality]);
+  }, [range, temperature, humidity, air_quality, climate, outdoorTemperature, outdoorHumidity]);
 
   const hasSensors = !!(temperature || humidity);
   const isEmpty = !chart?.temperature.length && !chart?.humidity.length && !chart?.air.length;

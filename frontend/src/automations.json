@@ -8,7 +8,9 @@
     { "key": "stop_at", "type": "number", "default": 50, "min": 30, "max": 90, "unit": "%" },
     { "key": "dry_mode", "type": "mode", "default": "Expulsion", "options": ["Expulsion", "ManualHeatRecovery", "MasterSlaveFlow", "SlaveMasterFlow"] },
     { "key": "dry_fan", "type": "fan", "default": "medium", "options": ["low", "medium", "high"] },
-    { "key": "restart_mode", "type": "mode", "default": "Smart", "options": ["Smart", "Auto", "Surveillance", "ManualHeatRecovery"], "more": true }
+    { "key": "check_hours", "type": "number", "default": 3, "min": 0, "max": 12, "unit": "h", "more": true },
+    { "key": "restart_mode", "type": "mode", "default": "Smart", "options": ["Smart", "Auto", "Surveillance", "ManualHeatRecovery"], "more": true },
+    { "key": "notice", "type": "text", "default": "After {hours} hours of drying, the air holds {after} g/m³ of water; it was {before} at the start. The units are back to normal for today. Moisture may be coming in as fast as it leaves: try another mode or speed.", "more": true }
   ],
   "window_open": [
     { "key": "units", "type": "units" },

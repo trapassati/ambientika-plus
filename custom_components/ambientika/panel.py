@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+from datetime import datetime
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -10,13 +12,16 @@ import voluptuous as vol
 
 from homeassistant.components import websocket_api
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.auth.permissions.const import POLICY_READ
+from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.loader import async_get_integration
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, LOGGER
 from .hub import AmbientikaHub
+from .moisture import CONF_OUTDOOR_HUMIDITY, CONF_OUTDOOR_TEMPERATURE
 
 PANEL_URL_PATH = "ambientika"
 PANEL_COMPONENT = "ambientika-panel"
@@ -56,6 +61,7 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
     if not hass.data.get(DATA_WS):
         websocket_api.async_register_command(hass, ws_devices)
         websocket_api.async_register_command(hass, ws_refresh)
+        websocket_api.async_register_command(hass, ws_modes)
         hass.data[DATA_WS] = True
 
     integration = await async_get_integration(hass, DOMAIN)
@@ -170,6 +176,12 @@ def _hub_info(hass: HomeAssistant) -> list[dict[str, Any]]:
                 "title": hub.config_entry.title,
                 "last_update_success": hub.last_update_success,
                 "alerts": hub.alerts.active,
+                "outdoor": {
+                    "temperature": hub.config_entry.options.get(
+                        CONF_OUTDOOR_TEMPERATURE
+                    ),
+                    "humidity": hub.config_entry.options.get(CONF_OUTDOOR_HUMIDITY),
+                },
                 "last_update": last.isoformat() if last else None,
                 "update_interval": (
                     hub.update_interval.total_seconds() if hub.update_interval else None
@@ -207,3 +219,78 @@ async def ws_refresh(
         msg["id"],
         {"devices": async_describe_devices(hass), "accounts": _hub_info(hass)},
     )
+
+
+def mode_periods(states: Iterable[State], start: datetime) -> list[dict[str, Any]]:
+    """Reduce the recorded states of a climate entity to the changes of mode.
+
+    `mode` is None while the device was unavailable. The states carry every new
+    temperature and humidity too, far too many to send to a browser.
+    """
+    periods: list[dict[str, Any]] = []
+    for state in states:
+        if state.state in ("unavailable", "unknown"):
+            mode = fan = None
+        else:
+            mode = state.attributes.get("preset_mode")
+            fan = state.attributes.get("fan_mode") if mode != "Off" else None
+        if periods and (periods[-1]["mode"], periods[-1]["fan"]) == (mode, fan):
+            continue
+        periods.append(
+            {
+                "start": max(state.last_updated, start).timestamp(),
+                "mode": mode,
+                "fan": fan,
+            }
+        )
+    return periods
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "ambientika/modes",
+        vol.Required("entity_id"): str,
+        vol.Required("start_time"): str,
+        vol.Required("end_time"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_modes(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return when the mode or fan speed of a device changed."""
+    entity_id = msg["entity_id"]
+    start = dt_util.parse_datetime(msg["start_time"])
+    end = dt_util.parse_datetime(msg["end_time"])
+    entry = er.async_get(hass).async_get(entity_id)
+    if (
+        start is None
+        or end is None
+        or entry is None
+        or (entry.platform, entry.domain) != (DOMAIN, "climate")
+    ):
+        connection.send_error(
+            msg["id"], websocket_api.ERR_INVALID_FORMAT, "Invalid entity or time"
+        )
+        return
+    if not connection.user.permissions.check_entity(entity_id, POLICY_READ):
+        connection.send_error(msg["id"], websocket_api.ERR_UNAUTHORIZED, "Unauthorized")
+        return
+    if "recorder" not in hass.config.components:
+        connection.send_result(msg["id"], {"periods": []})
+        return
+
+    # Imported here: Home Assistant can run without the recorder.
+    from homeassistant.components.recorder import (  # noqa: PLC0415
+        get_instance,
+        history,
+    )
+
+    def read() -> list[dict[str, Any]]:
+        states = history.get_significant_states(hass, start, end, [entity_id])
+        return mode_periods(states.get(entity_id, []), start)
+
+    periods = await get_instance(hass).async_add_executor_job(read)
+    connection.send_result(msg["id"], {"periods": periods})

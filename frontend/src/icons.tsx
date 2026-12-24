@@ -12,6 +12,7 @@ export {
   mdiAlert,
   mdiOpenInNew,
   mdiFan,
+  mdiWater,
   mdiCloudOffOutline,
 } from "@mdi/js";
 

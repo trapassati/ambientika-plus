@@ -29,6 +29,62 @@ export interface ChartData extends Span {
   temperature: Series;
   humidity: Series;
   air: Series;
+  /** g/m³ of water indoors, and outdoors once brought to room temperature. */
+  water: Series;
+  outdoorWater: Series;
+  outdoorTemperature: Series;
+  outdoorHumidity: Series;
+  modes: ModePeriod[];
+}
+
+/** From `start` (ms) until the next period. A null mode is an offline device. */
+export interface ModePeriod {
+  start: number;
+  mode: string | null;
+  fan: string | null;
+}
+
+/** The mode at a moment, if known. */
+export function modeAt(modes: ModePeriod[], time: number): ModePeriod | undefined {
+  return modes.filter((period) => period.start <= time).at(-1);
+}
+
+/** Modes that move the air in the same way share a color. */
+export type ModeGroup = "auto" | "recovery" | "night" | "flow" | "off";
+
+export function modeGroup(mode: string): ModeGroup {
+  switch (mode) {
+    case "Off":
+      return "off";
+    case "Night":
+      return "night";
+    case "ManualHeatRecovery":
+      return "recovery";
+    case "Expulsion":
+    case "TimedExpulsion":
+    case "Intake":
+    case "MasterSlaveFlow":
+    case "SlaveMasterFlow":
+      return "flow";
+    default:
+      return "auto";
+  }
+}
+
+/** The g/m³ of water in air, once brought to `at` °C. Same as moisture.py. */
+export function waterContent(temperature: number, humidity: number, at = temperature): number {
+  const saturation = 6.112 * Math.exp((17.62 * temperature) / (243.12 + temperature));
+  return (216.7 * saturation * humidity) / 100 / (273.15 + at);
+}
+
+/** Water from the averages of each step; its spread would not mean anything. */
+export function waterSeries(temperature: Series, humidity: Series, at: Series = temperature): Series {
+  return temperature.map((t, i) => {
+    const [h, room] = [humidity[i], at[i]];
+    if (!t || !h || !room) return null;
+    const mean = waterContent(t.mean, Math.min(h.mean, 100), room.mean);
+    return { mean, min: mean, max: mean };
+  });
 }
 
 /**

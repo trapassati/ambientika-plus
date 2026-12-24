@@ -4,22 +4,29 @@
 
 import asyncio
 from datetime import timedelta
+from inspect import signature
 import json
 from pathlib import Path
 import shutil
 import tempfile
+from types import MappingProxyType
 import unittest
 
 from homeassistant import loader
 from homeassistant.bootstrap import async_load_base_functionality
-from homeassistant.config_entries import ConfigEntries
+from homeassistant.config_entries import ConfigEntries, ConfigEntry
 from homeassistant.const import MAJOR_VERSION
 from homeassistant.core import Context, CoreState, HomeAssistant, State
-from homeassistant.helpers import restore_state
+from homeassistant.helpers import (
+    device_registry as dr,
+    entity_registry as er,
+    restore_state,
+)
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from homeassistant.util.yaml import load_yaml
 
+HAS_SUBENTRIES = "subentries_data" in signature(ConfigEntry.__init__).parameters
 BLUEPRINTS = Path(__file__).parent.parent / "blueprints/automation/ambientika"
 UNIT = "climate.bath"
 OTHER = "climate.bedroom"
@@ -98,14 +105,18 @@ class BlueprintTest(unittest.IsolatedAsyncioTestCase):
             ).replace("seconds: 30", "seconds: 0.02")
         )
 
-        # Nor five minutes for the room check, or half a minute at the end.
+        # Nor five minutes for the room check, half a minute at the end, an hour
+        # for the sensor, or hours to see that the room does not get drier.
         dry = target / "dry_room.yaml"
         text = dry.read_text()
         self.assertIn('minutes: "/5"\n    seconds: 30', text)
+        self.assertIn('hours: "{{ check_hours', text)
+        self.assertEqual(text.count("minutes: 60"), 2)
         dry.write_text(
-            text.replace('minutes: "/5"\n    seconds: 30', 'seconds: "/1"').replace(
-                "seconds: 30", "seconds: 0.02"
-            )
+            text.replace('minutes: "/5"\n    seconds: 30', 'seconds: "/1"')
+            .replace("seconds: 30", "seconds: 0.02")
+            .replace("minutes: 60", "seconds: 2")
+            .replace('hours: "{{ check_hours', 'seconds: "{{ check_hours')
         )
 
         self.hass = hass = HomeAssistant(self.dir.name)
@@ -472,6 +483,142 @@ class DryRoomTest(BlueprintTest):
         self.hass.bus.async_fire("automation_reloaded")
         await self.settle()
         self.assert_unit(UNIT, "Smart")
+
+
+class DryRoomWaterTest(BlueprintTest):
+    """The humidity sensor belongs to a device that measures the temperature too."""
+
+    inputs = {**DryRoomTest.inputs, "check_hours": 0}
+    tick = DryRoomTest.tick
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        entry = ConfigEntry(
+            data={},
+            discovery_keys=MappingProxyType({}),
+            domain="test",
+            minor_version=1,
+            options={},
+            source="user",
+            title="Test",
+            unique_id=None,
+            version=1,
+            **({"subentries_data": None} if HAS_SUBENTRIES else {}),
+        )
+        self.hass.config_entries._entries[entry.entry_id] = entry
+        device = dr.async_get(self.hass).async_get_or_create(
+            config_entry_id=entry.entry_id, identifiers={("test", "bath")}
+        )
+        for name in ("humidity", "humidity_average", "temperature"):
+            self.add_sensor(device, name)
+        self.temperature = self.add_sensor(device, "temperature_average")
+        self.notices = []
+        self.events = []
+
+        async def notify(call):
+            self.notices.append(call.data)
+
+        self.hass.services.async_register("persistent_notification", "create", notify)
+        self.hass.bus.async_listen(
+            "ambientika_alert", lambda event: self.events.append(event.data)
+        )
+
+    def add_sensor(self, device, name):
+        entity = er.async_get(self.hass).async_get_or_create(
+            "sensor", "test", name, suggested_object_id=f"bath_{name}"
+        )
+        er.async_get(self.hass).async_update_entity(
+            entity.entity_id, device_id=device.id
+        )
+        # The plain sensors read something else, so using them would show.
+        self.measure(entity.entity_id, 5)
+        return entity.entity_id
+
+    def measure(self, entity_id, value, unit="°C"):
+        temperature = "temperature" in entity_id
+        self.hass.states.async_set(
+            entity_id,
+            str(value),
+            {
+                "device_class": "temperature" if temperature else "humidity",
+                "unit_of_measurement": unit if temperature else "%",
+            },
+        )
+
+    async def read(self, humidity, temperature, unit="°C"):
+        self.measure(self.temperature, temperature, unit)
+        self.measure("sensor.bath_humidity_average", humidity)
+        await self.settle()
+
+    async def dry(self, **inputs):
+        await self.start(
+            (
+                "dry_room",
+                {
+                    **self.inputs,
+                    "humidity_sensor": "sensor.bath_humidity_average",
+                    **inputs,
+                },
+            )
+        )
+        await self.settle(self.tick)
+
+    async def test_cold_air_on_the_sensor_does_not_keep_it_running(self):
+        await self.read(62, 21)
+        await self.dry()
+        self.assert_unit(UNIT, "Expulsion")
+        # 60 % at 18 °C is still 50.3 % at 21 °C, and 59 % is 49.5 %.
+        await self.read(60, 18)
+        self.assert_unit(UNIT, "Expulsion")
+        await self.read(59, 18)
+        self.assert_unit(UNIT, "Smart")
+        # The cold sensor reads more than the start value: do not start again.
+        await self.settle(self.tick)
+        self.assert_unit(UNIT, "Smart")
+        self.assertEqual(self.notices, [])
+
+    async def test_fahrenheit(self):
+        await self.read(62, 69.8, "°F")
+        await self.dry()
+        await self.read(60, 64.4, "°F")
+        self.assert_unit(UNIT, "Expulsion")
+        await self.read(59, 64.4, "°F")
+        self.assert_unit(UNIT, "Smart")
+
+    async def test_gives_up_and_notifies(self):
+        """The readings of a real living room, no drier after hours."""
+        await self.read(62, 21)
+        await self.dry(check_hours=2)
+        self.assert_unit(UNIT, "Expulsion")
+        await self.read(75.5, 18)
+        await self.settle(1.5)
+        self.assert_unit(UNIT, "Smart", "medium")
+        [notice] = self.notices
+        self.assertIn("After 2 hours", notice["message"])
+        self.assertIn("holds 11.6 g/m³", notice["message"])
+        self.assertIn("was 11.3 at", notice["message"])
+        [event] = self.events
+        self.assertEqual((event["type"], event["active"]), ("not_drying", True))
+        # Not again on the same day, even after the pause for the sensor.
+        await self.settle(3)
+        self.assert_unit(UNIT, "Smart")
+
+    async def test_goes_on_while_it_works(self):
+        await self.read(62, 21)
+        await self.dry(check_hours=2)
+        await self.read(65, 18)
+        await self.settle(1.5)
+        self.assert_unit(UNIT, "Expulsion")
+        self.assertEqual(self.notices, [])
+        await self.read(59, 18)
+        self.assert_unit(UNIT, "Smart")
+
+    async def test_a_unit_turned_off_is_not_a_failure(self):
+        await self.read(62, 21)
+        await self.dry(check_hours=2)
+        self.units.show(UNIT, "Off")
+        await self.settle(1.5)
+        self.assertEqual(self.notices, [])
 
 
 class HelpersTest(BlueprintTest):

@@ -4,6 +4,18 @@ Each `## X.Y.Z` section becomes the notes of a GitHub release: when the version
 at the top changes on `main`, the release workflow publishes it. Keep it equal
 to `version` in `custom_components/ambientika/manifest.json`.
 
+## 1.12.0
+
+### New
+- **The history shows more**: which mode the device was in, and the grams of water per cubic metre of air, a measure that does not change with the temperature. If you chose outdoor sensors for the damp air protection, the outdoor air is there too. While it holds less water than the room, ventilation can dry it.
+- **Dry the room during the day gives up when it does not help**: if the air holds nearly as much water after 3 hours, the units go back to their previous mode until the next day. You get a notification in Home Assistant, and an `ambientika_alert` event of type `not_drying` for your phone. The hours and the text can be changed under **More options**.
+
+### Changed
+- **Dry the room during the day** no longer mistakes cold air for damp air. Extraction cools the sensor of the unit, and colder air shows a higher percentage with the same water in it, so the stop value could stay out of reach all day. The percentages now refer to the temperature the room had at the start, if the humidity sensor's device measures the temperature too.
+- After drying, or after a restart in the middle of it, the automation waits an hour before it starts again, so that the sensor can warm up.
+
+For the automations you already have, select **Update** in the **Automations** tab of the panel. To get the notification in your language, open the automation there and save it.
+
 ## 1.11.0
 
 ### New
