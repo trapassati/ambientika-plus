@@ -1,0 +1,316 @@
+blueprint:
+  name: "Ambientika: when to open the windows"
+  description: >-
+    Tells you when a few minutes with the windows open will help: the room is
+    humid, the CO₂ is high, and the outdoor air holds clearly less water. With a
+    contact sensor on the windows, it also tells you when to close them.
+
+
+    - Ventilation units change the air slowly. Wide open windows do it in
+    minutes, and then the units can keep it that way.
+
+    - The outdoor air counts as dry when it holds at least 20% less water than
+    the room. Cold air is dry once it warms up, even when it shows 95%.
+
+    - It stays quiet while a window is open, and for half an hour after, so that
+    the sensors can catch up.
+
+    - The notification appears in Home Assistant, and on the phones you choose.
+
+    - If Home Assistant restarts while the windows are open, the notification to
+    close them does not come.
+
+    - It does not change the units. To turn them off meanwhile, use "off while a
+    window is open" too.
+
+    - Use one automation for each room.
+  domain: automation
+  author: Ambientika Plus
+  source_url: https://github.com/trapassati/ambientika-plus/blob/main/blueprints/automation/ambientika/open_windows.yaml
+  homeassistant:
+    min_version: "2025.1.0"
+  input:
+    humidity_sensor:
+      name: Room humidity
+      description: >-
+        A sensor away from the units is best: theirs also read the air that
+        comes in.
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: humidity
+    temperature_sensor:
+      name: Room temperature
+      description: Next to the humidity sensor, or in the same device.
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: temperature
+    outdoor_humidity:
+      name: Outdoor humidity
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: humidity
+    outdoor_temperature:
+      name: Outdoor temperature
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: temperature
+    humidity_above:
+      name: Humidity above
+      default: 60
+      selector:
+        number:
+          min: 30
+          max: 95
+          unit_of_measurement: "%"
+    co2_sensor:
+      name: CO₂ sensor
+      description: Leave it empty to look at the humidity only.
+      default: ""
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: carbon_dioxide
+    co2_above:
+      name: CO₂ above
+      default: 1500
+      selector:
+        number:
+          min: 600
+          max: 5000
+          unit_of_measurement: ppm
+    windows:
+      name: Windows and doors
+      description: >-
+        Contact sensors of the room. Without them, only the notification to open
+        comes.
+      default: []
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: binary_sensor
+              device_class: [window, door, opening, garage_door]
+    air_minutes:
+      name: Keep open for
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 60
+          unit_of_measurement: min
+    notify_targets:
+      name: Phones to notify
+      description: Notify entities, for example of the Home Assistant app.
+      default: []
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: notify
+    people:
+      name: Only if one of them is home
+      description: Leave it empty to be notified in any case.
+      default: []
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: person
+    day_start:
+      name: From
+      default: "08:00:00"
+      selector:
+        time:
+    day_end:
+      name: To
+      default: "21:00:00"
+      selector:
+        time:
+    pause_hours:
+      name: At most every
+      default: 4
+      selector:
+        number:
+          min: 1
+          max: 24
+          unit_of_measurement: h
+    open_notice:
+      name: Notification to open
+      description: >-
+        {values} and {minutes} are replaced with the readings of the room and
+        the minutes to keep the windows open.
+      default: >-
+        Open the windows wide for {minutes} minutes: the room is at {values},
+        and the outdoor air is drier.
+      selector:
+        text:
+          multiline: true
+    close_notice:
+      name: Notification to close
+      description: "{values} and {minutes} are replaced here too."
+      default: >-
+        The windows have been open for {minutes} minutes: you can close them.
+      selector:
+        text:
+          multiline: true
+
+mode: single
+max_exceeded: silent
+
+variables:
+  humidity_sensor: !input humidity_sensor
+  temperature_sensor: !input temperature_sensor
+  outdoor_humidity: !input outdoor_humidity
+  outdoor_temperature: !input outdoor_temperature
+  humidity_above: !input humidity_above
+  co2_sensor: !input co2_sensor
+  co2_above: !input co2_above
+  windows: !input windows
+  air_minutes: !input air_minutes
+  notify_targets: !input notify_targets
+  people: !input people
+  day_start: !input day_start
+  day_end: !input day_end
+  pause_hours: !input pause_hours
+  open_notice: !input open_notice
+  close_notice: !input close_notice
+  notification_id: "ambientika_windows_{{ humidity_sensor | replace('.', '_') }}"
+  title: >-
+    Ambientika · {{ area_name(humidity_sensor)
+    or state_attr(humidity_sensor, 'friendly_name') or humidity_sensor }}
+
+triggers:
+  - trigger: time_pattern
+    minutes: "/5"
+
+conditions:
+  - alias: It is the right time of day
+    condition: template
+    value_template: >-
+      {% set time = now().strftime('%H:%M:%S') %}
+      {{ day_start <= time < day_end if day_start < day_end
+         else time >= day_start or time < day_end }}
+  - alias: The last notification is long enough ago
+    condition: template
+    value_template: >-
+      {% set last = this.attributes.last_triggered if this else none %}
+      {{ last is none or now() - last >= timedelta(hours=pause_hours) }}
+  - alias: Someone is home
+    condition: template
+    value_template: >-
+      {{ people | count == 0
+         or people | select('is_state', 'home') | list | count > 0 }}
+  - alias: No window is open, or was in the last half hour
+    condition: template
+    value_template: >-
+      {% set ns = namespace(recent=false) %}
+      {% for window in windows if states[window] is not none %}
+        {% if is_state(window, 'on')
+              or now() - states[window].last_changed < timedelta(minutes=30) %}
+          {% set ns.recent = true %}
+        {% endif %}
+      {% endfor %}
+      {{ not ns.recent }}
+  - alias: The room is humid and the CO₂ is high
+    condition: template
+    value_template: >-
+      {{ states(humidity_sensor) | float(0) > humidity_above
+         and (not co2_sensor or states(co2_sensor) | float(0) > co2_above) }}
+  - alias: The outdoor air holds at least 20% less water, at room temperature
+    condition: template
+    value_template: >-
+      {% set ns = namespace(water=[]) %}
+      {% for humidity, temperature in [(humidity_sensor, temperature_sensor),
+         (outdoor_humidity, outdoor_temperature)] %}
+        {% set rh = states(humidity) | float(none) %}
+        {% set t = states(temperature) | float(none) %}
+        {% if rh is number and t is number %}
+          {% if is_state_attr(temperature, 'unit_of_measurement', '°F') %}
+            {% set t = (t - 32) / 1.8 %}
+          {% endif %}
+          {% set ns.water = ns.water + [rh * e ** (17.62 * t / (243.12 + t))] %}
+        {% endif %}
+      {% endfor %}
+      {{ ns.water | count == 2 and ns.water[1] <= ns.water[0] * 0.8 }}
+
+actions:
+  - alias: Fill in the texts
+    variables:
+      values: >-
+        {{ states(humidity_sensor) | float(0) | round(0) | int }} %
+        {%- if co2_sensor %}, {{ states(co2_sensor) | float(0) | round(0) | int }} ppm CO₂{% endif %}
+  - action: persistent_notification.create
+    data:
+      notification_id: "{{ notification_id }}"
+      title: "{{ title }}"
+      message: >-
+        {{ open_notice | replace('{values}', values)
+           | replace('{minutes}', air_minutes | int | string) }}
+  - if:
+      - condition: template
+        value_template: "{{ notify_targets | count > 0 }}"
+    then:
+      - action: notify.send_message
+        target:
+          entity_id: "{{ notify_targets }}"
+        data:
+          title: "{{ title }}"
+          message: >-
+            {{ open_notice | replace('{values}', values)
+               | replace('{minutes}', air_minutes | int | string) }}
+        continue_on_error: true
+  - alias: Until a window is opened, or the notification is out of date
+    wait_template: "{{ windows | select('is_state', 'on') | list | count > 0 }}"
+    timeout:
+      hours: 3
+  - if:
+      - condition: template
+        value_template: "{{ wait.completed }}"
+    then:
+      - alias: Give the room time to change its air
+        wait_template: "{{ windows | select('is_state', 'on') | list | count == 0 }}"
+        timeout:
+          minutes: !input air_minutes
+      - if:
+          - condition: template
+            value_template: "{{ not wait.completed }}"
+        then:
+          - variables:
+              values: >-
+                {{ states(humidity_sensor) | float(0) | round(0) | int }} %
+                {%- if co2_sensor %}, {{ states(co2_sensor) | float(0) | round(0) | int }} ppm CO₂{% endif %}
+          - action: persistent_notification.create
+            data:
+              notification_id: "{{ notification_id }}"
+              title: "{{ title }}"
+              message: >-
+                {{ close_notice | replace('{values}', values)
+                   | replace('{minutes}', air_minutes | int | string) }}
+          - if:
+              - condition: template
+                value_template: "{{ notify_targets | count > 0 }}"
+            then:
+              - action: notify.send_message
+                target:
+                  entity_id: "{{ notify_targets }}"
+                data:
+                  title: "{{ title }}"
+                  message: >-
+                    {{ close_notice | replace('{values}', values)
+                       | replace('{minutes}', air_minutes | int | string) }}
+                continue_on_error: true
+          - wait_template: "{{ windows | select('is_state', 'on') | list | count == 0 }}"
+            timeout:
+              hours: 3
+  - action: persistent_notification.dismiss
+    data:
+      notification_id: "{{ notification_id }}"

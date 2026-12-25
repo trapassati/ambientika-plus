@@ -15,7 +15,7 @@ import {
   type Kind,
 } from "./blueprints";
 import { ConfirmDialog } from "./Overview";
-import type { AmbientikaDevice, Hass } from "./types";
+import type { AmbientikaDevice, Hass, Outdoor } from "./types";
 
 type Value = string | number | string[];
 type Inputs = Record<string, Value | undefined>;
@@ -64,16 +64,48 @@ function averageHumidity(hass: Hass, unit: string | undefined): string | undefin
   )?.entity_id;
 }
 
-function newInputs(hass: Hass, kind: Kind, units: string[], notice: string): Inputs {
+/** The temperature measured by the same device, for a room sensor. */
+function temperatureBeside(hass: Hass, sensor: string | undefined): string | undefined {
+  const deviceId = sensor && hass.entities?.[sensor]?.device_id;
+  if (!deviceId) return undefined;
+  const found = Object.values(hass.entities!)
+    .filter(
+      (entity) =>
+        entity.device_id === deviceId && hass.states[entity.entity_id]?.attributes.device_class === "temperature",
+    )
+    .map((entity) => entity.entity_id);
+  return found.length === 1 ? found[0] : undefined;
+}
+
+const hasUnits = (kind: Kind): boolean => FIELDS[kind].some((field) => field.type === "units");
+
+/** The notifications of the blueprints are in English: use the user's language. */
+const notices = (kind: Kind, texts: Record<string, string>): Inputs =>
+  Object.fromEntries(FIELDS[kind].filter((f) => f.type === "text").map((f) => [f.key, texts[f.key]]));
+
+function newInputs(hass: Hass, kind: Kind, units: string[], texts: Record<string, string>, outdoor?: Outdoor): Inputs {
   const inputs: Inputs = {};
   for (const field of FIELDS[kind]) inputs[field.key] = field.default;
-  inputs.units = units.length === 1 ? units : [];
+  Object.assign(inputs, notices(kind, texts));
+  if (hasUnits(kind)) inputs.units = units.length === 1 ? units : [];
+  if (kind === "open_windows") {
+    inputs.outdoor_temperature = outdoor?.temperature ?? undefined;
+    inputs.outdoor_humidity = outdoor?.humidity ?? undefined;
+  }
   if (kind === "dry_room") inputs.humidity_sensor = averageHumidity(hass, list(inputs.units)[0]);
-  if (kind === "dry_room") inputs.notice = notice;
   return inputs;
 }
 
-export function AutomationsPanel({ ctx, devices }: { ctx: PanelContext; devices: AmbientikaDevice[] }) {
+export function AutomationsPanel({
+  ctx,
+  devices,
+  outdoor,
+}: {
+  ctx: PanelContext;
+  devices: AmbientikaDevice[];
+  /** The sensors of the damp air protection. */
+  outdoor?: Outdoor;
+}) {
   const { hass, t, notify } = ctx;
   const hassRef = useRef(hass);
   hassRef.current = hass;
@@ -167,12 +199,13 @@ export function AutomationsPanel({ ctx, devices }: { ctx: PanelContext; devices:
         Object.entries(inputs).filter(([, value]) => value !== undefined && value !== "" && !(Array.isArray(value) && !value.length)),
       );
       const unitNames = list(inputs.units).map((unit) => devices.find((d) => d.entities.climate === unit)?.name ?? unit);
+      const subject = hasUnits(kind) ? unitNames.join(", ") : friendlyName(hass, list(inputs.humidity_sensor)[0]);
       const own = id.startsWith(PREFIX);
       await hass.callApi("POST", `config/automation/config/${id}`, {
         ...config,
         id,
         // An automation made elsewhere keeps the name its owner gave it.
-        alias: own ? `Ambientika · ${t.auto.names[kind]} · ${unitNames.join(", ")}` : config!.alias,
+        alias: own ? `Ambientika · ${t.auto.names[kind]} · ${subject}` : config!.alias,
         description: config?.description ?? t.schedule_description,
         use_blueprint: { path, input },
       });
@@ -215,6 +248,12 @@ export function AutomationsPanel({ ctx, devices }: { ctx: PanelContext; devices:
       parts.push(
         reference ? `> ${friendlyName(hass, reference)} + ${value("margin")}%` : `> ${value("threshold")}%`,
         t.modes[String(value("boost_mode"))],
+      );
+    } else if (a.kind === "open_windows") {
+      parts.push(
+        friendlyName(hass, list(input.humidity_sensor)[0]),
+        `> ${value("humidity_above")}%`,
+        list(input.co2_sensor).length ? `> ${value("co2_above")} ppm` : "",
       );
     } else {
       parts.push(list(input.windows).map((id) => friendlyName(hass, id)).join(", "));
@@ -264,7 +303,7 @@ export function AutomationsPanel({ ctx, devices }: { ctx: PanelContext; devices:
           devices={devices}
           kind={editing.kind}
           value={editing.config?.use_blueprint.input}
-          initial={() => newInputs(hass, editing.kind, units, t.auto.notice)}
+          initial={() => newInputs(hass, editing.kind, units, t.auto.notices, outdoor)}
           busy={busy}
           onCancel={() => setEditing(null)}
           onSave={(inputs) => askIfRunning(isRunning(editing), t.save, () => save(editing, inputs))}
@@ -363,10 +402,24 @@ function AutomationEditor({
   const [inputs, setInputs] = useState<Inputs>(() => {
     if (!value) return initial();
     const defaults = Object.fromEntries(FIELDS[kind].map((f) => [f.key, f.default]));
-    // The default notification of the blueprint is in English.
-    return { ...defaults, ...(kind === "dry_room" && { notice: t.auto.notice }), ...value };
+    return { ...defaults, ...notices(kind, t.auto.notices), ...value };
   });
-  const set = (key: string, next: Value | undefined) => setInputs((current) => ({ ...current, [key]: next }));
+  const set = (key: string, next: Value | undefined) =>
+    setInputs((current) => {
+      const result: Inputs = { ...current, [key]: next };
+      // Most room sensors measure the temperature too: fill it in.
+      for (const [humidity, temperature] of [
+        ["humidity_sensor", "temperature_sensor"],
+        ["outdoor_humidity", "outdoor_temperature"],
+      ]) {
+        const before = list(current[temperature])[0];
+        if (key !== humidity || !FIELDS[kind].some((f) => f.key === temperature)) continue;
+        if (!before || before === temperatureBeside(hass, list(current[humidity])[0])) {
+          result[temperature] = temperatureBeside(hass, list(next)[0]);
+        }
+      }
+      return result;
+    });
 
   useEffect(() => {
     ref.current?.scrollIntoView({ block: "nearest" });
@@ -543,26 +596,28 @@ function AutomationEditor({
         <strong>{t.auto.names[kind]}</strong>
         <p className="ak-muted ak-small ak-automation-text">{t.auto.texts[kind]}</p>
       </div>
-      <div className="ak-field">
-        <span className="ak-label">{t.devices}</span>
-        <div className="ak-chip-row">
-          {devices
-            .filter((d) => d.entities.climate)
-            .map((d) => {
-              const active = list(inputs.units).includes(d.entities.climate!);
-              return (
-                <button
-                  key={d.serial_number}
-                  className={`ak-pill${active ? " is-active" : ""}`}
-                  aria-pressed={active}
-                  onClick={() => toggleUnit(d.entities.climate!)}
-                >
-                  {d.name}
-                </button>
-              );
-            })}
+      {hasUnits(kind) && (
+        <div className="ak-field">
+          <span className="ak-label">{t.devices}</span>
+          <div className="ak-chip-row">
+            {devices
+              .filter((d) => d.entities.climate)
+              .map((d) => {
+                const active = list(inputs.units).includes(d.entities.climate!);
+                return (
+                  <button
+                    key={d.serial_number}
+                    className={`ak-pill${active ? " is-active" : ""}`}
+                    aria-pressed={active}
+                    onClick={() => toggleUnit(d.entities.climate!)}
+                  >
+                    {d.name}
+                  </button>
+                );
+              })}
+          </div>
         </div>
-      </div>
+      )}
 
       {grid(main)}
       {wrongOrder && <div className="ak-small ak-warning-text">{t.auto.wrong_order}</div>}

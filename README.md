@@ -26,7 +26,7 @@
 
 - **A panel in the sidebar** for every user: all devices at a glance, controls, history and diagnostics.
 - **Schedules**: change mode, fan speed and humidity at set times and days, from the panel.
-- **Ready-made automations**: off while a window is open, more ventilation after a shower, drying a dark room by day, night mode.
+- **Ready-made automations**: a notification when opening the windows helps, off while a window is open, more ventilation after a shower, drying a dark room by day, night mode.
 - **Alerts** when a filter needs cleaning, a device goes offline or the cloud stops answering.
 - **Damp air protection**: holds the ventilation back while the outdoor air is damper than the indoor air.
 - **A dashboard card** for each device, with the same look, to put in the view of each room.
@@ -178,6 +178,7 @@ Open the **Automations** tab of the panel, choose one, fill in the form and save
 
 | Automation | What it does | Blueprint |
 | --- | --- | --- |
+| **When to open the windows** | Notifies you when the room is humid, the CO₂ is high and the outdoor air is drier, then when you can close the windows. Needs temperature and humidity sensors indoors and outdoors; a CO₂ sensor and window contacts are optional. | [Import](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftrapassati%2Fambientika-plus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fambientika%2Fopen_windows.yaml) |
 | **Off while a window is open** | Turns the units off when a window or door stays open, and back on in the mode and fan speed they had. Needs a contact sensor. | [Import](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftrapassati%2Fambientika-plus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fambientika%2Fwindow_open.yaml) |
 | **More ventilation after a shower** | Runs the units faster while the bathroom is humid, above a fixed value or compared with another room, then puts everything back. Needs a humidity sensor in the bathroom. | [Import](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftrapassati%2Fambientika-plus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fambientika%2Fafter_shower.yaml) |
 | **Dry the room during the day** | Between the times you choose, runs the units at a fixed speed while the room is humid, even with the shutters down, then puts everything back. Gives up and notifies if the room does not get drier. | [Import](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftrapassati%2Fambientika-plus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fambientika%2Fdry_room.yaml) |
@@ -191,6 +192,7 @@ Open the **Automations** tab of the panel, choose one, fill in the form and save
 - A blueprint imported by hand needs version 1.7.0 or newer and is updated separately: in **Settings > Automations & scenes > Blueprints**, choose **Re-import blueprint** from its menu.
 - In Smart, Auto and Surveillance the units take a dark room for night and slow down, and Smart does not react to humidity. **Dry the room during the day** uses a mode with a fixed speed instead. A schedule that sets a mode while the room is drying wins until the room is dry.
 - **Dry the room during the day** corrects the percentages for the temperature if the device of the humidity sensor measures it too, as the Ambientika does: extraction draws cold air past the sensor, and colder air shows a higher percentage. If the water in the air has not dropped by 5% after 3 hours, it stops until the next day. After drying it waits an hour before it checks the room again.
+- **When to open the windows** does not change the units. The room sensors should be away from them: in heat recovery their own sensors also read the air that comes in. The outdoor air counts as dry when it holds at least 20% less water than the room.
 - For a mode at fixed times and days, the [schedules](#schedule) in the panel are enough. Do not use them together with the night mode blueprint on the same units.
 
 ## Installation
