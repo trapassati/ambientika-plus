@@ -12,6 +12,24 @@
     { "key": "restart_mode", "type": "mode", "default": "Smart", "options": ["Smart", "Auto", "Surveillance", "ManualHeatRecovery"], "more": true },
     { "key": "notice", "type": "text", "default": "After {hours} hours of drying, the air holds {after} g/m³ of water; it was {before} at the start. The units are back to normal for today. Moisture may be coming in as fast as it leaves: try another mode or speed.", "more": true }
   ],
+  "open_windows": [
+    { "key": "humidity_sensor", "type": "entity", "domains": ["sensor"], "classes": ["humidity"] },
+    { "key": "temperature_sensor", "type": "entity", "domains": ["sensor"], "classes": ["temperature"] },
+    { "key": "outdoor_humidity", "type": "entity", "domains": ["sensor"], "classes": ["humidity"] },
+    { "key": "outdoor_temperature", "type": "entity", "domains": ["sensor"], "classes": ["temperature"] },
+    { "key": "humidity_above", "type": "number", "default": 60, "min": 30, "max": 95, "unit": "%" },
+    { "key": "co2_sensor", "type": "entity", "domains": ["sensor"], "classes": ["carbon_dioxide"], "optional": true },
+    { "key": "co2_above", "type": "number", "default": 1500, "min": 600, "max": 5000, "unit": "ppm" },
+    { "key": "windows", "type": "entities", "domains": ["binary_sensor"], "classes": ["window", "door", "opening", "garage_door"], "optional": true },
+    { "key": "air_minutes", "type": "number", "default": 10, "min": 1, "max": 60, "unit": "min" },
+    { "key": "notify_targets", "type": "entities", "domains": ["notify"], "optional": true },
+    { "key": "people", "type": "entities", "domains": ["person"], "optional": true },
+    { "key": "day_start", "type": "time", "default": "08:00:00", "more": true },
+    { "key": "day_end", "type": "time", "default": "21:00:00", "more": true },
+    { "key": "pause_hours", "type": "number", "default": 4, "min": 1, "max": 24, "unit": "h", "more": true },
+    { "key": "open_notice", "type": "text", "default": "Open the windows wide for {minutes} minutes: the room is at {values}, and the outdoor air is drier.", "more": true },
+    { "key": "close_notice", "type": "text", "default": "The windows have been open for {minutes} minutes: you can close them.", "more": true }
+  ],
   "window_open": [
     { "key": "units", "type": "units" },
     { "key": "windows", "type": "entities", "domains": ["binary_sensor"], "classes": ["window", "door", "opening", "garage_door"] },

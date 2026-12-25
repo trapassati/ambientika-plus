@@ -1328,7 +1328,7 @@ select.ak-select {
 .ak-automation-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
-  align-items: end;
+  align-items: start;
   gap: 12px;
 }
 

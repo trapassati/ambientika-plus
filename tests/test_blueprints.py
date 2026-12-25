@@ -119,6 +119,17 @@ class BlueprintTest(unittest.IsolatedAsyncioTestCase):
             .replace('hours: "{{ check_hours', 'seconds: "{{ check_hours')
         )
 
+        # Nor five minutes for the windows check, or minutes and hours of waiting.
+        windows = target / "open_windows.yaml"
+        text = windows.read_text()
+        self.assertIn('minutes: "/5"', text)
+        self.assertIn("  minutes: !input air_minutes", text)
+        windows.write_text(
+            text.replace('minutes: "/5"', 'seconds: "/1"')
+            .replace("timedelta(minutes=30)", "timedelta(seconds=0)")
+            .replace("  minutes: !input air_minutes", "  seconds: !input air_minutes")
+        )
+
         self.hass = hass = HomeAssistant(self.dir.name)
         hass.config_entries = ConfigEntries(hass, {})
         loader.async_setup(hass)
@@ -619,6 +630,133 @@ class DryRoomWaterTest(BlueprintTest):
         self.units.show(UNIT, "Off")
         await self.settle(1.5)
         self.assertEqual(self.notices, [])
+
+
+class OpenWindowsTest(BlueprintTest):
+    """The readings of a real living room on a winter morning."""
+
+    CO2 = "sensor.room_co2"
+    PERSON = "person.someone"
+    PHONE = "notify.phone"
+    tick = 1.3
+    inputs = {
+        "humidity_sensor": "sensor.room_humidity",
+        "temperature_sensor": "sensor.room_temperature",
+        "outdoor_humidity": "sensor.outdoor_humidity",
+        "outdoor_temperature": "sensor.outdoor_temperature",
+        "co2_sensor": CO2,
+        "windows": [WINDOW],
+        "notify_targets": [PHONE],
+        "air_minutes": 2,
+        "day_start": "00:00:00",
+        "day_end": "23:59:59",
+    }
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.sent = []
+        self.shown = {}
+
+        async def send(call):
+            self.sent.append((call.data["entity_id"], call.data["message"]))
+
+        async def create(call):
+            self.shown[call.data["notification_id"]] = call.data["message"]
+
+        async def dismiss(call):
+            self.shown.pop(call.data["notification_id"])
+
+        services = self.hass.services
+        services.async_register("notify", "send_message", send)
+        services.async_register("persistent_notification", "create", create)
+        services.async_register("persistent_notification", "dismiss", dismiss)
+        self.read()
+        self.hass.states.async_set(WINDOW, "off")
+        self.hass.states.async_set(self.PERSON, "home")
+
+    def read(self, room=(69, 20.5), outdoors=(97, -1), co2=2469, unit="°C"):
+        states = self.hass.states
+        for name, (humidity, temperature) in (("room", room), ("outdoor", outdoors)):
+            states.async_set(f"sensor.{name}_humidity", str(humidity))
+            states.async_set(
+                f"sensor.{name}_temperature",
+                str(temperature),
+                {"unit_of_measurement": unit},
+            )
+        states.async_set(self.CO2, str(co2))
+
+    async def run_it(self, last_triggered=None, **inputs):
+        await self.start(
+            ("open_windows", {**self.inputs, **inputs}), last_triggered=last_triggered
+        )
+        await self.settle(self.tick)
+
+    async def test_open_then_close(self):
+        await self.run_it()
+        [(phones, message)] = self.sent
+        self.assertEqual(phones, [self.PHONE])
+        self.assertIn("for 2 minutes: the room is at 69 %, 2469 ppm CO₂,", message)
+        self.assertEqual(list(self.shown.values()), [message])
+        await self.set(WINDOW, "on")
+        self.assertEqual(len(self.sent), 1)
+        await self.settle(2.2)
+        self.assertIn("open for 2 minutes", self.sent[1][1])
+        self.assertEqual(list(self.shown.values()), [self.sent[1][1]])
+        await self.set(WINDOW, "off")
+        self.assertEqual(self.shown, {})
+        # The room is still humid, but it was aired a moment ago.
+        await self.settle(self.tick)
+        self.assertEqual(len(self.sent), 2)
+
+    async def test_closed_before_the_time(self):
+        await self.run_it()
+        await self.set(WINDOW, "on")
+        await self.set(WINDOW, "off")
+        self.assertEqual(self.shown, {})
+        await self.settle(2.2)
+        self.assertEqual(len(self.sent), 1)
+
+    async def test_quiet(self):
+        """Each of these alone is enough to stay quiet."""
+        for case, change in {
+            "not humid": lambda: self.read(room=(58, 20.5)),
+            "little CO₂": lambda: self.read(co2=1100),
+            "no CO₂ reading": lambda: self.read(co2="unavailable"),
+            "damp outdoors": lambda: self.read(outdoors=(90, 17)),
+            "no outdoor reading": lambda: self.read(outdoors=("unknown", -1)),
+            "nobody home": lambda: self.hass.states.async_set(self.PERSON, "away"),
+            "already open": lambda: self.hass.states.async_set(WINDOW, "on"),
+        }.items():
+            with self.subTest(case):
+                await self.asyncTearDown()
+                await self.asyncSetUp()
+                change()
+                await self.run_it(people=[self.PERSON])
+                self.assertEqual(self.sent, [])
+
+    async def test_quiet_outside_the_hours(self):
+        await self.run_it(day_start=at(hours=1), day_end=at(hours=2))
+        self.assertEqual(self.sent, [])
+
+    async def test_pause_survives_a_restart(self):
+        await self.run_it(last_triggered=dt_util.utcnow() - timedelta(hours=3))
+        self.assertEqual(self.sent, [])
+
+    async def test_again_after_the_pause(self):
+        await self.run_it(last_triggered=dt_util.utcnow() - timedelta(hours=5))
+        self.assertEqual(len(self.sent), 1)
+
+    async def test_only_the_required_sensors(self):
+        """Also in °F: 90 % at 63 °F is damp, 97 % at 30 °F is dry."""
+        optional = {"co2_sensor": "", "windows": [], "notify_targets": []}
+        self.read(room=(69, 69), outdoors=(90, 63), unit="°F")
+        await self.run_it(**optional)
+        self.assertEqual(self.shown, {})
+        self.read(room=(69, 69), outdoors=(97, 30), unit="°F")
+        await self.settle(self.tick)
+        [message] = self.shown.values()
+        self.assertIn("the room is at 69 %, and", message)
+        self.assertEqual(self.sent, [])
 
 
 class HelpersTest(BlueprintTest):

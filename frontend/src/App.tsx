@@ -147,7 +147,13 @@ export function App({ hass, narrow, host }: { hass: Hass; narrow: boolean; host:
             {tab === "overview" && <Overview ctx={ctx} devices={data.devices} />}
             {tab === "history" && <History ctx={ctx} devices={data.devices} accounts={data.accounts} />}
             {tab === "schedule" && <SchedulePanel ctx={ctx} devices={data.devices} />}
-            {tab === "automations" && <AutomationsPanel ctx={ctx} devices={data.devices} />}
+            {tab === "automations" && (
+              <AutomationsPanel
+                ctx={ctx}
+                devices={data.devices}
+                outdoor={data.accounts.find((account) => account.outdoor?.temperature)?.outdoor}
+              />
+            )}
             {tab === "diagnostics" && <Diagnostics ctx={ctx} data={data} />}
           </>
         )}

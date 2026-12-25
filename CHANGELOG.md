@@ -4,6 +4,11 @@ Each `## X.Y.Z` section becomes the notes of a GitHub release: when the version
 at the top changes on `main`, the release workflow publishes it. Keep it equal
 to `version` in `custom_components/ambientika/manifest.json`.
 
+## 1.13.0
+
+### New
+- **When to open the windows**, a new ready-made automation: it notifies you when the room is humid, the CO₂ is high and the outdoor air holds clearly less water, and then when the windows have been open long enough. Notifications appear in Home Assistant and on the phones you choose, at most every 4 hours, and only while someone is home if you like. The CO₂ sensor is optional; the second notification needs a contact sensor on the windows. Find it in the **Automations** tab of the panel.
+
 ## 1.12.0
 
 ### New

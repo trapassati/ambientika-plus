@@ -1,6 +1,7 @@
 import afterShower from "../../blueprints/automation/ambientika/after_shower.yaml?raw";
 import dryRoom from "../../blueprints/automation/ambientika/dry_room.yaml?raw";
 import nightMode from "../../blueprints/automation/ambientika/night_mode.yaml?raw";
+import openWindows from "../../blueprints/automation/ambientika/open_windows.yaml?raw";
 import windowOpen from "../../blueprints/automation/ambientika/window_open.yaml?raw";
 import definitions from "./automations.json";
 import type { Hass } from "./types";
@@ -33,6 +34,7 @@ export const KINDS = Object.keys(definitions) as Kind[];
 
 const YAML: Record<Kind, string> = {
   dry_room: dryRoom,
+  open_windows: openWindows,
   window_open: windowOpen,
   after_shower: afterShower,
   night_mode: nightMode,
